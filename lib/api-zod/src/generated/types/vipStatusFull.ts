@@ -5,27 +5,192 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { B35Module } from './b35Module';
-import type { B35Summary } from './b35Summary';
-import type { PercentageEngine } from './percentageEngine';
-import type { Spin } from './spin';
+import type { B35Module } from "./b35Module";
+import type { B35Summary } from "./b35Summary";
+import type { PercentageEngine } from "./percentageEngine";
+import type { Spin } from "./spin";
+
+export interface WhiteBrainMemoryWindow {
+  total: number;
+  whiteCount: number;
+  redCount: number;
+  blackCount: number;
+  whitePercent: number;
+  redPercent: number;
+  blackPercent: number;
+}
+
+export interface WhiteBrainMinuteItem {
+  minute: number;
+  total: number;
+  whiteCount: number;
+  whitePercent: number;
+  score: number;
+  quadrant: string;
+}
+
+export interface WhiteBrainPullerItem {
+  number: number;
+  count: number;
+  priority: boolean;
+  strength: number;
+}
+
+export interface WhiteBrainEchoMatch {
+  minute: number;
+  index: number;
+  createdAt: string | Date | null;
+}
+
+export interface WhiteBrain {
+  strength: number;
+  level: string;
+  label: string;
+  marketState: string;
+  expectedDepth: number;
+  memoryDepth: number;
+
+  memory: {
+    short: WhiteBrainMemoryWindow;
+    medium: WhiteBrainMemoryWindow;
+    long: WhiteBrainMemoryWindow;
+  };
+
+  absence: {
+    current: number;
+    averageGap: number;
+    ratio: number;
+    maxGap: number;
+    minGap: number;
+    status: string;
+  };
+
+  minutePressure: {
+    minute0: number;
+    minute1: number;
+    minute2: number;
+    score: number;
+    items?: WhiteBrainMinuteItem[];
+  };
+
+  whiteWithin3: {
+    checked: number;
+    confirmed: number;
+    notConfirmed: number;
+    rate: number;
+    house0: number;
+    house1: number;
+    house2: number;
+  };
+
+  pullers: {
+    total: number;
+    checkedWhites: number;
+    priority: number[];
+    top: WhiteBrainPullerItem[];
+    active: WhiteBrainPullerItem[];
+    score: number;
+  };
+
+  echo10: {
+    active: boolean;
+    score: number;
+    matches: WhiteBrainEchoMatch[];
+    lastWhiteMinute: number | null;
+    expectedMinute: number | null;
+  };
+
+  activePatterns: string[];
+  risks: string[];
+  scoreParts?: Record<string, number>;
+  generatedAt: string;
+}
+
+export interface White3House {
+  strength: number;
+  casa0: number;
+  casa1: number;
+  casa2: number;
+  level: string;
+  label: string;
+  factors: string[];
+  audit?: any;
+  meta?: {
+    minute0?: number;
+    minute1?: number;
+    minute2?: number;
+    quadrant0?: string;
+    quadrant1?: string;
+    quadrant2?: string;
+    currentAbsence?: number;
+    averageGap?: number;
+    baseStrength?: number;
+    b35AverageStrength?: number;
+    activeModules?: number;
+    [key: string]: any;
+  };
+  [key: string]: any;
+}
+
+export interface Vip24hInfo {
+  enabled: boolean;
+  watchdogStarted: boolean;
+  intervalMs: number;
+  reconnectAttempts: number;
+  lastWatchdogAt: string | null;
+  lastReconnectAt: string | null;
+  lastError: string | null;
+}
+
+export interface AuditPersistence {
+  ok: boolean;
+  saved: boolean;
+  latestSpinId: number | null;
+  updatedPending: number;
+  error: string | null;
+}
 
 export interface VipStatusFull {
   connected: boolean;
   connecting: boolean;
+
   /** @nullable */
   source?: string | null;
+
   totalSpins: number;
   whiteCount: number;
+
   lastSpin?: Spin | null;
+
   /** @nullable */
-  lastEventAt?: Date | null;
+  lastEventAt?: Date | string | null;
+
   /** @nullable */
-  connectedAt?: Date | null;
+  connectedAt?: Date | string | null;
+
   reconnectAttempts: number;
+
   /** @nullable */
   error?: string | null;
+
   percentageEngine: PercentageEngine;
+
   b35Modules: B35Module[];
   b35Summary: B35Summary;
+
+  vip24h?: Vip24hInfo;
+  auditPersistence?: AuditPersistence;
+
+  statisticalStrength?: number;
+  strength?: number;
+  level?: string;
+  label?: string;
+
+  white3House?: White3House;
+  white3HouseStrength?: number;
+  white3Audit?: any;
+
+  whiteBrain?: WhiteBrain;
+
+  [key: string]: any;
 }
