@@ -50,7 +50,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 const REFETCH_INTERVAL = 4000;
-const TZ = "America/Sao_Paulo";
+const TZ = "America/Sao_Paulo"; // Horário de Brasília
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", {
   timeZone: TZ,
@@ -311,6 +311,49 @@ function ModuleCard({ mod }: { mod: B35Module }) {
   );
 }
 
+function TopInfoCard({
+  label,
+  value,
+  icon,
+  accent = "default",
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+  accent?: "default" | "green" | "blue" | "yellow" | "white";
+}) {
+  const accentClass =
+    accent === "green"
+      ? "border-green-500/30 bg-green-500/10 text-green-400"
+      : accent === "blue"
+        ? "border-blue-500/30 bg-blue-500/10 text-blue-400"
+        : accent === "yellow"
+          ? "border-yellow-500/30 bg-yellow-500/10 text-yellow-400"
+          : accent === "white"
+            ? "border-white/20 bg-white/10 text-white"
+            : "border-white/10 bg-white/[0.04] text-muted-foreground";
+
+  return (
+    <div
+      className={`min-w-[135px] rounded-2xl border px-4 py-3 shadow-[0_0_25px_rgba(0,0,0,0.25)] backdrop-blur ${accentClass}`}
+    >
+      <div className="flex items-center gap-2">
+        {icon && <div className="shrink-0">{icon}</div>}
+
+        <div className="min-w-0">
+          <p className="text-[10px] leading-none uppercase tracking-widest font-mono opacity-80">
+            {label}
+          </p>
+
+          <p className="mt-1 text-sm font-black font-mono text-foreground truncate">
+            {value}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"panel" | "b35">("panel");
@@ -444,6 +487,10 @@ export default function Home() {
   const summary = status?.b35Summary;
   const modules = status?.b35Modules ?? [];
 
+  const currentBrasiliaNow = new Date().toISOString();
+  const currentBrasiliaTime = fmtTime(currentBrasiliaNow);
+  const currentBrasiliaDate = fmtDate(currentBrasiliaNow);
+
   const statusAny = status as any;
   const engineAny = engine as any;
 
@@ -459,9 +506,58 @@ export default function Home() {
     ),
   );
 
-  const white3Casa0 = white3House?.casa0 ?? white3House?.house0 ?? null;
-  const white3Casa1 = white3House?.casa1 ?? white3House?.house1 ?? null;
-  const white3Casa2 = white3House?.casa2 ?? white3House?.house2 ?? null;
+  const white3Casa0Raw = white3House?.casa0 ?? white3House?.house0 ?? null;
+  const white3Casa1Raw = white3House?.casa1 ?? white3House?.house1 ?? null;
+  const white3Casa2Raw = white3House?.casa2 ?? white3House?.house2 ?? null;
+
+  const absencePressure = toNumber(engineAny?.absencePressure, white3Strength);
+  const quadrantPressure = toNumber(
+    engineAny?.quadrantPressure,
+    white3Strength,
+  );
+  const minutePressure = toNumber(engineAny?.minutePressure, white3Strength);
+  const flowPressure = toNumber(engineAny?.flowPressure, white3Strength);
+
+  const fallbackCasa0 = clampStrength(
+    white3Strength * 0.55 + absencePressure * 0.25 + minutePressure * 0.2,
+  );
+
+  const fallbackCasa1 = clampStrength(
+    white3Strength * 0.5 +
+      flowPressure * 0.2 +
+      minutePressure * 0.2 +
+      quadrantPressure * 0.1,
+  );
+
+  const fallbackCasa2 = clampStrength(
+    white3Strength * 0.45 +
+      absencePressure * 0.2 +
+      flowPressure * 0.2 +
+      quadrantPressure * 0.15,
+  );
+
+  const white3Casa0 = white3Casa0Raw ?? fallbackCasa0;
+  const white3Casa1 = white3Casa1Raw ?? fallbackCasa1;
+  const white3Casa2 = white3Casa2Raw ?? fallbackCasa2;
+
+  const white3Factors = Array.isArray(white3House?.factors)
+    ? white3House.factors
+    : [];
+
+  const white3Meta = white3House?.meta ?? {};
+
+  const white3Casa0Score = toNumber(white3Casa0, 0);
+  const white3Casa1Score = toNumber(white3Casa1, 0);
+  const white3Casa2Score = toNumber(white3Casa2, 0);
+
+  const white3HouseScores = [
+    { label: "Casa 0", value: white3Casa0Score },
+    { label: "Casa +1", value: white3Casa1Score },
+    { label: "Casa +2", value: white3Casa2Score },
+  ];
+
+  const strongestWhite3House =
+    [...white3HouseScores].sort((a, b) => b.value - a.value)[0] ?? null;
 
   const getSemaphoreColor = (level?: string) => {
     switch (level) {
@@ -529,182 +625,228 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background text-foreground p-4 md:p-6 font-sans antialiased overflow-x-hidden">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 border-b border-border/50 pb-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight flex items-center gap-3 uppercase font-mono">
-            <Activity className="text-primary h-6 w-6" />
-            B35AL VIP ANALYTICS
-            <span className="text-muted-foreground font-light ml-2 text-lg">
-              — Double VIP Betou
-            </span>
-          </h1>
+      <header className="mb-5 rounded-3xl border border-white/10 bg-gradient-to-r from-[#05070d] via-[#080b12] to-[#05070d] p-4 shadow-[0_0_45px_rgba(0,0,0,0.45)]">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="relative h-16 w-16 shrink-0 rounded-2xl border border-yellow-500/40 bg-yellow-500/10 shadow-[0_0_35px_rgba(234,179,8,0.22)] flex items-center justify-center">
+              <div className="absolute inset-1 rounded-xl border border-yellow-500/20" />
 
-          <p className="text-xs text-muted-foreground mt-1">
-            Painel estatístico ao vivo focado no branco do Double VIP Betou.
-          </p>
+              <div className="relative text-center leading-none">
+                <div className="text-lg">👑</div>
+                <div className="mt-1 font-mono text-sm font-black text-yellow-400">
+                  B35
+                </div>
+              </div>
+            </div>
 
-          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-2 font-mono">
-            STATUS:
-            <span className="flex items-center gap-1.5 font-bold">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  status?.connected
-                    ? "bg-green-500 animate-pulse shadow-[0_0_5px_#22c55e]"
-                    : "bg-red-500"
-                }`}
-              />
-              {status?.connected
-                ? "CONECTADO"
-                : status?.connecting
-                  ? "CONECTANDO..."
-                  : "DESCONECTADO"}
-            </span>
-            <span className="mx-2 text-border">/</span>
-            TOTAL DE GIROS:
-            <span className="text-foreground font-bold">
-              {fmtNumber(status?.totalSpins)}
-            </span>
-            <span className="mx-2 text-border">/</span>
-            TOTAL DE BRANCOS:
-            <span className="text-foreground font-bold">
-              {fmtNumber(status?.whiteCount)}
-            </span>
-            {status?.lastEventAt && (
-              <>
-                <span className="mx-2 text-border">/</span>
-                ÚLTIMO EVENTO:
-                <span className="text-foreground font-bold">
-                  {fmtTime(status.lastEventAt)}
-                </span>
-              </>
-            )}
-          </p>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-black tracking-tight uppercase font-mono bg-gradient-to-r from-yellow-300 via-white to-blue-200 bg-clip-text text-transparent">
+                B35AL VIP ANALYTICS
+              </h1>
+
+              <p className="text-sm md:text-base text-muted-foreground mt-1">
+                Double VIP Betou
+              </p>
+
+              <p className="text-[11px] text-muted-foreground mt-1 font-mono uppercase tracking-widest">
+                Painel estatístico ao vivo focado no branco
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <TopInfoCard
+              label="Status"
+              value={
+                status?.connected
+                  ? "CONECTADO"
+                  : status?.connecting
+                    ? "CONECTANDO"
+                    : "DESCONECTADO"
+              }
+              accent={status?.connected ? "green" : "default"}
+              icon={
+                <span
+                  className={`block h-2.5 w-2.5 rounded-full ${
+                    status?.connected
+                      ? "bg-green-400 shadow-[0_0_12px_rgba(74,222,128,0.9)]"
+                      : "bg-red-500"
+                  }`}
+                />
+              }
+            />
+
+            <TopInfoCard
+              label="Hora Brasília"
+              value={currentBrasiliaTime}
+              accent="blue"
+              icon={<Activity className="h-4 w-4" />}
+            />
+
+            <TopInfoCard
+              label="Total de giros"
+              value={fmtNumber(status?.totalSpins)}
+              accent="blue"
+              icon={<RefreshCw className="h-4 w-4" />}
+            />
+
+            <TopInfoCard
+              label="Total de brancos"
+              value={fmtNumber(status?.whiteCount)}
+              accent="white"
+              icon={<Circle className="h-4 w-4 fill-white/80" />}
+            />
+
+            <TopInfoCard
+              label="Último evento"
+              value={status?.lastEventAt ? fmtTime(status.lastEventAt) : "—"}
+              accent="yellow"
+              icon={<Activity className="h-4 w-4" />}
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {status?.connected ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDisconnect}
-              disabled={disconnectStream.isPending}
-              className="font-mono text-xs font-bold"
-            >
-              <Square className="h-3.5 w-3.5 mr-2" /> DESCONECTAR
-            </Button>
-          ) : (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleConnect}
-              disabled={connectStream.isPending}
-              className="font-mono text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              <Play className="h-3.5 w-3.5 mr-2" /> CONECTAR
-            </Button>
-          )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-muted-foreground">
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+              Fonte: Double VIP Betou
+            </span>
 
-          <Dialog>
-            <DialogTrigger asChild>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+              Fuso: Brasília
+            </span>
+
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+              Atualização: {REFETCH_INTERVAL / 1000}s
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {status?.connected ? (
               <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 bg-card border-border"
+                variant="destructive"
+                size="sm"
+                onClick={handleDisconnect}
+                disabled={disconnectStream.isPending}
+                className="h-10 rounded-xl font-mono text-xs font-black shadow-[0_0_22px_rgba(239,68,68,0.25)]"
               >
-                <Terminal className="h-4 w-4 text-muted-foreground" />
+                <Square className="h-3.5 w-3.5 mr-2" /> DESCONECTAR
               </Button>
-            </DialogTrigger>
+            ) : (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={handleConnect}
+                disabled={connectStream.isPending}
+                className="h-10 rounded-xl font-mono text-xs font-black bg-green-600 text-white hover:bg-green-500 shadow-[0_0_22px_rgba(34,197,94,0.28)]"
+              >
+                <Play className="h-3.5 w-3.5 mr-2" /> CONECTAR
+              </Button>
+            )}
 
-            <DialogContent className="sm:max-w-[700px] bg-card border-border shadow-2xl">
-              <DialogHeader>
-                <DialogTitle className="font-mono uppercase tracking-wider text-sm">
-                  Terminal do Sistema
-                </DialogTitle>
-              </DialogHeader>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 rounded-xl bg-blue-500/10 border-blue-500/30 text-blue-300 hover:bg-blue-500/20 font-mono text-xs font-black"
+                >
+                  <Terminal className="h-4 w-4 mr-2" />
+                  TERMINAL
+                </Button>
+              </DialogTrigger>
 
-              <div className="grid gap-6 py-4">
-                <div className="flex gap-2 border-b border-border/50 pb-6">
-                  <Button
-                    variant="outline"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleExport}
-                    disabled={loadingExport}
-                  >
-                    {loadingExport ? (
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Download className="h-4 w-4 mr-2" />
-                    )}
-                    EXPORTAR JSON
-                  </Button>
+              <DialogContent className="sm:max-w-[700px] bg-card border-border shadow-2xl">
+                <DialogHeader>
+                  <DialogTitle className="font-mono uppercase tracking-wider text-sm">
+                    Terminal do Sistema
+                  </DialogTitle>
+                </DialogHeader>
 
-                  <Button
-                    variant="outline"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleDebug}
-                    disabled={loadingDebug}
-                  >
-                    {loadingDebug ? (
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Eye className="h-4 w-4 mr-2" />
-                    )}
-                    DIAGNÓSTICO
-                  </Button>
+                <div className="grid gap-6 py-4">
+                  <div className="flex gap-2 border-b border-border/50 pb-6">
+                    <Button
+                      variant="outline"
+                      className="flex-1 font-mono text-xs"
+                      onClick={handleExport}
+                      disabled={loadingExport}
+                    >
+                      {loadingExport ? (
+                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4 mr-2" />
+                      )}
+                      EXPORTAR JSON
+                    </Button>
 
-                  <Button
-                    variant="destructive"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleClear}
-                    disabled={clearSpins.isPending}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" /> LIMPAR DADOS
-                  </Button>
-                </div>
+                    <Button
+                      variant="outline"
+                      className="flex-1 font-mono text-xs"
+                      onClick={handleDebug}
+                      disabled={loadingDebug}
+                    >
+                      {loadingDebug ? (
+                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Eye className="h-4 w-4 mr-2" />
+                      )}
+                      DIAGNÓSTICO
+                    </Button>
 
-                <div className="flex flex-col gap-2">
-                  <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase">
-                    Importar JSON
-                  </h4>
+                    <Button
+                      variant="destructive"
+                      className="flex-1 font-mono text-xs"
+                      onClick={handleClear}
+                      disabled={clearSpins.isPending}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" /> LIMPAR DADOS
+                    </Button>
+                  </div>
 
-                  <Textarea
-                    value={importJson}
-                    onChange={(e) => setImportJson(e.target.value)}
-                    placeholder='[{"number": 0, "createdAt": "2026-07-03T17:46:26.231175+00:00"}]'
-                    className="font-mono text-xs h-32 bg-[#0a0a0a] border-border text-green-400"
-                  />
-
-                  <Button
-                    size="sm"
-                    onClick={handleImport}
-                    disabled={importSpins.isPending || !importJson}
-                    className="w-fit font-mono text-xs"
-                  >
-                    <Upload className="h-4 w-4 mr-2" /> EXECUTAR IMPORTAÇÃO
-                  </Button>
-                </div>
-
-                {debugStream && (
-                  <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
-                    <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
-                      Saída de Diagnóstico
-                      <span
-                        className={
-                          debugStream.ok ? "text-green-500" : "text-red-500"
-                        }
-                      >
-                        {debugStream.ok ? "OK" : "ERRO"}
-                      </span>
+                  <div className="flex flex-col gap-2">
+                    <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase">
+                      Importar JSON
                     </h4>
 
-                    <div className="font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
-                      {JSON.stringify(debugStream, null, 2)}
-                    </div>
+                    <Textarea
+                      value={importJson}
+                      onChange={(e) => setImportJson(e.target.value)}
+                      placeholder='[{"number": 0, "createdAt": "2026-07-03T17:46:26.231175+00:00"}]'
+                      className="font-mono text-xs h-32 bg-[#0a0a0a] border-border text-green-400"
+                    />
+
+                    <Button
+                      size="sm"
+                      onClick={handleImport}
+                      disabled={importSpins.isPending || !importJson}
+                      className="w-fit font-mono text-xs"
+                    >
+                      <Upload className="h-4 w-4 mr-2" /> EXECUTAR IMPORTAÇÃO
+                    </Button>
                   </div>
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
+
+                  {debugStream && (
+                    <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
+                      <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
+                        Saída de Diagnóstico
+                        <span
+                          className={
+                            debugStream.ok ? "text-green-500" : "text-red-500"
+                          }
+                        >
+                          {debugStream.ok ? "OK" : "ERRO"}
+                        </span>
+                      </h4>
+
+                      <div className="font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
+                        {JSON.stringify(debugStream, null, 2)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
       </header>
 
@@ -779,7 +921,7 @@ export default function Home() {
                 </CardContent>
               </Card>
 
-              <div className="grid grid-cols-2 gap-4 lg:col-span-2">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 lg:col-span-2">
                 <Card className="border-border bg-card shadow-sm">
                   <CardContent className="p-4 flex flex-col justify-center h-full">
                     <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
@@ -812,6 +954,22 @@ export default function Home() {
                         média: {stats?.averageGap?.toFixed(1) ?? "0.0"}
                       </p>
                     </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border bg-card shadow-sm">
+                  <CardContent className="p-4 flex flex-col justify-center h-full">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
+                      Hora Brasília
+                    </p>
+
+                    <p className="text-2xl font-black font-mono text-primary">
+                      {currentBrasiliaTime}
+                    </p>
+
+                    <p className="text-[10px] text-muted-foreground font-mono mt-1 uppercase">
+                      {currentBrasiliaDate}
+                    </p>
                   </CardContent>
                 </Card>
               </div>
@@ -880,6 +1038,89 @@ export default function Home() {
                   </div>
                 </div>
 
+                {strongestWhite3House && (
+                  <div className="mt-3 p-3 rounded-xl bg-primary/5 border border-primary/20">
+                    <div className="text-[10px] text-muted-foreground font-mono uppercase tracking-widest">
+                      Casa mais forte no momento
+                    </div>
+
+                    <div className="text-sm font-black font-mono text-primary mt-1">
+                      {strongestWhite3House.label} —{" "}
+                      {strongestWhite3House.value}/100
+                    </div>
+                  </div>
+                )}
+
+                {white3Factors.length > 0 && (
+                  <div className="mt-3 p-3 rounded-xl bg-[#070707] border border-white/10">
+                    <div className="text-[10px] text-muted-foreground font-mono uppercase tracking-widest mb-2">
+                      Fatores ativos
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      {white3Factors.map((factor: string, index: number) => (
+                        <div
+                          key={`${factor}-${index}`}
+                          className="flex items-start gap-2 text-[11px] text-muted-foreground leading-snug"
+                        >
+                          <span className="text-primary mt-[1px]">●</span>
+                          <span>{factor}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2">
+                  <div className="p-2 rounded-lg bg-[#070707] border border-white/10">
+                    <div className="text-[9px] text-muted-foreground font-mono uppercase">
+                      Minutos
+                    </div>
+
+                    <div className="text-xs font-bold font-mono">
+                      {white3Meta?.minute0 ?? "—"} /{" "}
+                      {white3Meta?.minute1 ?? "—"} /{" "}
+                      {white3Meta?.minute2 ?? "—"}
+                    </div>
+                  </div>
+
+                  <div className="p-2 rounded-lg bg-[#070707] border border-white/10">
+                    <div className="text-[9px] text-muted-foreground font-mono uppercase">
+                      Quadrantes
+                    </div>
+
+                    <div className="text-xs font-bold font-mono">
+                      {white3Meta?.quadrant0 ?? "—"} /{" "}
+                      {white3Meta?.quadrant1 ?? "—"} /{" "}
+                      {white3Meta?.quadrant2 ?? "—"}
+                    </div>
+                  </div>
+
+                  <div className="p-2 rounded-lg bg-[#070707] border border-white/10">
+                    <div className="text-[9px] text-muted-foreground font-mono uppercase">
+                      Ausência
+                    </div>
+
+                    <div className="text-xs font-bold font-mono">
+                      {white3Meta?.currentAbsence ??
+                        stats?.currentAbsence ??
+                        "—"}
+                    </div>
+                  </div>
+
+                  <div className="p-2 rounded-lg bg-[#070707] border border-white/10">
+                    <div className="text-[9px] text-muted-foreground font-mono uppercase">
+                      Módulos ativos
+                    </div>
+
+                    <div className="text-xs font-bold font-mono">
+                      {white3Meta?.activeModules ??
+                        summary?.activeModules ??
+                        "—"}
+                    </div>
+                  </div>
+                </div>
+
                 <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
                   Leitura estatística da força do branco na janela Casa 0, Casa
                   +1 e Casa +2.
@@ -895,22 +1136,30 @@ export default function Home() {
               </CardHeader>
 
               <CardContent className="p-4">
-                <div className="flex flex-wrap gap-[4px] md:gap-1.5 h-[160px] overflow-y-auto content-start items-start pr-2 custom-scrollbar">
+                <div className="flex flex-wrap gap-x-[4px] gap-y-2 md:gap-x-1.5 md:gap-y-2 h-[240px] overflow-y-auto content-start items-start pr-2 custom-scrollbar">
                   {spins?.map((spin, i) => (
                     <div
                       key={`${spin.id}-${i}`}
-                      className={`flex items-center justify-center h-7 w-7 md:h-8 md:w-8 rounded-[4px] font-mono text-xs md:text-sm font-bold transition-all duration-300 ${getChipColor(
-                        spin.color,
-                      )} ${
-                        i === 0
-                          ? "ring-2 ring-primary/80 ring-offset-2 ring-offset-background animate-pulse shadow-md z-10 scale-110 md:scale-100"
-                          : ""
-                      }`}
+                      className="flex flex-col items-center gap-1"
                       title={`Giro #${spin.id} - ${getColorName(
                         spin.color,
                       )} - ${fmtDateTime(spin.createdAt)}`}
                     >
-                      {spin.number}
+                      <div
+                        className={`flex items-center justify-center h-7 w-7 md:h-8 md:w-8 rounded-[4px] font-mono text-xs md:text-sm font-bold transition-all duration-300 ${getChipColor(
+                          spin.color,
+                        )} ${
+                          i === 0
+                            ? "ring-2 ring-primary/80 ring-offset-2 ring-offset-background animate-pulse shadow-md z-10 scale-110 md:scale-100"
+                            : ""
+                        }`}
+                      >
+                        {spin.number}
+                      </div>
+
+                      <span className="text-[8px] leading-none font-mono text-muted-foreground">
+                        {fmtTime(spin.createdAt)}
+                      </span>
                     </div>
                   ))}
 
@@ -928,7 +1177,7 @@ export default function Home() {
                 <CardContent className="p-4 pt-5">
                   <DistributionChart
                     data={stats?.byHour}
-                    label="DISTRIBUIÇÃO POR HORA (0–23) — SÃO PAULO"
+                    label="DISTRIBUIÇÃO POR HORA (0–23) — BRASÍLIA"
                     maxBuckets={24}
                   />
                 </CardContent>
@@ -938,7 +1187,7 @@ export default function Home() {
                 <CardContent className="p-4 pt-5">
                   <DistributionChart
                     data={stats?.byMinute}
-                    label="DISTRIBUIÇÃO POR MINUTO (0–59) — SÃO PAULO"
+                    label="DISTRIBUIÇÃO POR MINUTO (0–59) — BRASÍLIA"
                     maxBuckets={60}
                   />
                 </CardContent>
