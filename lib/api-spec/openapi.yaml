@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: b35al-vip
+    description: B35AL VIP ANALYTICS — Double VIP Betou statistical/historical panel
 paths:
   /healthz:
     get:
@@ -24,6 +26,175 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Health check (alias)
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /b35al-vip/status:
+    get:
+      operationId: getVipStatus
+      tags: [b35al-vip]
+      summary: Collector status
+      description: Current SSE collector connection status and quick counts
+      responses:
+        "200":
+          description: Collector status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorStatus"
+  /b35al-vip/connect:
+    post:
+      operationId: connectVipStream
+      tags: [b35al-vip]
+      summary: Connect the SSE collector
+      description: Starts the SSE collector against the DoubleFamble stream
+      responses:
+        "200":
+          description: Collector status after connect
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorStatus"
+  /b35al-vip/disconnect:
+    post:
+      operationId: disconnectVipStream
+      tags: [b35al-vip]
+      summary: Disconnect the SSE collector
+      description: Stops the SSE collector and any auto-reconnect
+      responses:
+        "200":
+          description: Collector status after disconnect
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorStatus"
+  /b35al-vip/debug-stream:
+    get:
+      operationId: getVipDebugStream
+      tags: [b35al-vip]
+      summary: Debug the source stream
+      description: Fetches the source stream and reports connectivity and format diagnostics
+      responses:
+        "200":
+          description: Stream debug result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StreamDebugResult"
+  /b35al-vip/import:
+    post:
+      operationId: importVipSpins
+      tags: [b35al-vip]
+      summary: Import spins
+      description: Bulk import spin records with deduplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VipImportInput"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResult"
+  /b35al-vip/clear:
+    post:
+      operationId: clearVipSpins
+      tags: [b35al-vip]
+      summary: Clear all spins
+      description: Deletes all stored spins for this panel
+      responses:
+        "200":
+          description: Clear result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearResult"
+  /b35al-vip/export:
+    get:
+      operationId: exportVipSpins
+      tags: [b35al-vip]
+      summary: Export all spins
+      description: Returns all stored spins as JSON
+      responses:
+        "200":
+          description: Export payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportResult"
+  /b35al-vip/spins:
+    get:
+      operationId: listVipSpins
+      tags: [b35al-vip]
+      summary: Recent spins
+      description: Returns the most recent spins (all colors), newest first
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: Recent spins
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Spin"
+  /b35al-vip/whites:
+    get:
+      operationId: listVipWhites
+      tags: [b35al-vip]
+      summary: Recent whites
+      description: Returns the most recent white spins, newest first
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: Recent white spins
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Spin"
+  /b35al-vip/stats:
+    get:
+      operationId: getVipStats
+      tags: [b35al-vip]
+      summary: Statistical panel data
+      description: Full statistical/historical aggregates focused on the white
+      responses:
+        "200":
+          description: Statistics payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +204,321 @@ components:
           type: string
       required:
         - status
-
+    Spin:
+      type: object
+      required:
+        - id
+        - number
+        - color
+        - createdAt
+        - insertedAt
+      properties:
+        id:
+          type: integer
+        gameId:
+          type: ["string", "null"]
+        signalId:
+          type: ["string", "null"]
+        number:
+          type: integer
+        color:
+          type: string
+          description: Derived color — white | red | black
+        parity:
+          type: ["string", "null"]
+        range:
+          type: ["string", "null"]
+        source:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        receivedAt:
+          type: ["string", "null"]
+          format: date-time
+        insertedAt:
+          type: string
+          format: date-time
+    CollectorStatus:
+      type: object
+      required:
+        - connected
+        - connecting
+        - totalSpins
+        - whiteCount
+        - reconnectAttempts
+      properties:
+        connected:
+          type: boolean
+        connecting:
+          type: boolean
+        source:
+          type: ["string", "null"]
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        lastSpin:
+          oneOf:
+            - $ref: "#/components/schemas/Spin"
+            - type: "null"
+        lastEventAt:
+          type: ["string", "null"]
+          format: date-time
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+        reconnectAttempts:
+          type: integer
+        error:
+          type: ["string", "null"]
+    StreamDebugResult:
+      type: object
+      required:
+        - sourceUrl
+        - ok
+        - looksLikeJson
+        - looksLikeEventStream
+        - looksLikeHtml
+      properties:
+        sourceUrl:
+          type: string
+        httpStatus:
+          type: ["integer", "null"]
+        ok:
+          type: boolean
+        contentType:
+          type: ["string", "null"]
+        preview:
+          type: ["string", "null"]
+        firstEventName:
+          type: ["string", "null"]
+        firstSseEvent:
+          type: ["string", "null"]
+        firstRecordSample:
+          type: ["string", "null"]
+        looksLikeJson:
+          type: boolean
+        looksLikeEventStream:
+          type: boolean
+        looksLikeHtml:
+          type: boolean
+        error:
+          type: ["string", "null"]
+    VipImportRecord:
+      type: object
+      required:
+        - number
+      properties:
+        gameId:
+          type: ["string", "null"]
+        signalId:
+          type: ["string", "null"]
+        number:
+          type: integer
+        parity:
+          type: ["string", "null"]
+        range:
+          type: ["string", "null"]
+        source:
+          type: ["string", "null"]
+        createdAt:
+          type: ["string", "null"]
+          format: date-time
+        receivedAt:
+          type: ["string", "null"]
+          format: date-time
+    VipImportInput:
+      type: object
+      required:
+        - records
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/VipImportRecord"
+    ImportResult:
+      type: object
+      required:
+        - imported
+        - skipped
+        - total
+      properties:
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        total:
+          type: integer
+    ClearResult:
+      type: object
+      required:
+        - deleted
+      properties:
+        deleted:
+          type: integer
+    ExportResult:
+      type: object
+      required:
+        - count
+        - exportedAt
+        - spins
+      properties:
+        count:
+          type: integer
+        exportedAt:
+          type: string
+          format: date-time
+        spins:
+          type: array
+          items:
+            $ref: "#/components/schemas/Spin"
+    ColorCounts:
+      type: object
+      required:
+        - white
+        - red
+        - black
+      properties:
+        white:
+          type: integer
+        red:
+          type: integer
+        black:
+          type: integer
+    FrequencyWindow:
+      type: object
+      required:
+        - label
+        - totalSpins
+        - whiteCount
+        - whitePercent
+      properties:
+        label:
+          type: string
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        whitePercent:
+          type: number
+    QuadrantStat:
+      type: object
+      required:
+        - quadrant
+        - label
+        - totalSpins
+        - whiteCount
+        - whitePercent
+      properties:
+        quadrant:
+          type: string
+        label:
+          type: string
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        whitePercent:
+          type: number
+    DistributionBucket:
+      type: object
+      required:
+        - bucket
+        - totalSpins
+        - whiteCount
+        - whitePercent
+      properties:
+        bucket:
+          type: integer
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        whitePercent:
+          type: number
+    SemaphoreStatus:
+      type: object
+      required:
+        - level
+        - label
+        - score
+        - description
+      properties:
+        level:
+          type: string
+          description: red | yellow | green | diamond
+        label:
+          type: string
+        score:
+          type: number
+        description:
+          type: string
+    StatsResponse:
+      type: object
+      required:
+        - totalSpins
+        - whiteCount
+        - overallWhitePercent
+        - colorCounts
+        - frequency24h
+        - frequency7d
+        - frequency30d
+        - last100
+        - last300
+        - currentAbsence
+        - averageGap
+        - maxAbsence
+        - quadrants
+        - byMinute
+        - byHour
+        - semaphore
+        - updatedAt
+      properties:
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        overallWhitePercent:
+          type: number
+        colorCounts:
+          $ref: "#/components/schemas/ColorCounts"
+        frequency24h:
+          $ref: "#/components/schemas/FrequencyWindow"
+        frequency7d:
+          $ref: "#/components/schemas/FrequencyWindow"
+        frequency30d:
+          $ref: "#/components/schemas/FrequencyWindow"
+        last100:
+          $ref: "#/components/schemas/FrequencyWindow"
+        last300:
+          $ref: "#/components/schemas/FrequencyWindow"
+        currentAbsence:
+          type: integer
+          description: Number of spins since the most recent white
+        averageGap:
+          type: number
+          description: Average number of spins between whites
+        maxAbsence:
+          type: integer
+          description: Largest recorded gap between whites
+        lastWhiteAt:
+          type: ["string", "null"]
+          format: date-time
+        quadrants:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuadrantStat"
+        byMinute:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistributionBucket"
+        byHour:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistributionBucket"
+        semaphore:
+          $ref: "#/components/schemas/SemaphoreStatus"
+        updatedAt:
+          type: string
+          format: date-time

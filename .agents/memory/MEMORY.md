@@ -1,0 +1,1 @@
+- [DoubleFamble SSE ingestion](doublefamble-sse.md) — how the B35AL VIP stream is shaped, parsed, and deduped; color is always derived from the number.

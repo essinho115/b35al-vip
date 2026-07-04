@@ -1,6 +1,6 @@
-# [Project name]
+# B35AL VIP ANALYTICS — Double VIP Betou
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A real-time statistical and historical panel that ingests the DoubleFamble "Double" wheel SSE feed and tracks how often the white (the zero) appears, plus color/time distributions. Statistics and history only — no betting, predictions, or strategy.
 
 ## Run & Operate
 
@@ -22,23 +22,35 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- API contract (source of truth): `lib/api-spec/openapi.yaml` (VIP routes under `/b35al-vip/*`)
+- DB schema: `lib/db/src/schema/spins.ts`
+- SSE collector service: `artifacts/api-server/src/lib/vip-collector.ts`
+- Stats engine: `artifacts/api-server/src/lib/vip-stats.ts`
+- VIP routes: `artifacts/api-server/src/routes/b35al-vip.ts`
+- Frontend (single-page dashboard): `artifacts/b35al-vip/src/pages/home.tsx`, theme in `artifacts/b35al-vip/src/index.css`
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Source stream is DoubleFamble SSE at `https://doublefamble.sortehub.online/api/stream`; the first event is a `snapshot` with `{total, recent:[...]}`, followed by incremental events.
+- Color is always derived from the number (0=white, 1-7=red, 8-14=black), never trusted from the source payload.
+- Dedup is race-safe via unique indexes on `game_id` and `signal_id` + `onConflictDoNothing`; records lacking both fall back to a number+createdAt read check.
+- Collector is an in-memory singleton with AbortController and exponential-backoff auto-reconnect; connection state is process-local (not persisted).
+- Stats gaps count spins strictly *between* whites (`delta - 1`), consistent with `currentAbsence` (non-white spins since the last white).
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Single-page live analytics terminal: connection controls for the SSE collector, white-focused KPIs (overall white %, current absence, average gap, max absence), a live recent-results strip, frequency windows (24h/7d/30d, last 100/300), hour- and minute-of-day distributions, day-block quadrants, a purely statistical semaphore status, and data controls (import/export JSON, clear, source-stream debug).
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- This is a statistics/history panel ONLY. Never add betting, prediction, entry, gale, or green/red signal language. "red"/"black"/"white" refer only to wheel number colors.
+- Keep this project fully separate from any Blaze/B35 White work (the older `/b35-white` routes are unrelated).
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Changing `lib/db/src/schema/*` requires `pnpm run typecheck:libs` then `pnpm --filter @workspace/db run push` before the API server typecheck sees the new types.
+- After editing `lib/api-spec/openapi.yaml`, re-run `pnpm --filter @workspace/api-spec run codegen` before using the generated hooks/schemas.
+- The collector must be connected (`POST /api/b35al-vip/connect`) to ingest data; it does not auto-start on server boot.
 
 ## Pointers
 

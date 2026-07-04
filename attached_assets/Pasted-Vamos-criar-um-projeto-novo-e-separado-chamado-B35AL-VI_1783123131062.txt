@@ -1,0 +1,79 @@
+Vamos criar um projeto novo e separado chamado **B35AL VIP ANALYTICS**.
+
+Esse projeto não é da Blaze. Ele é focado no **Double VIP da Betou**, usando a fonte:
+
+`https://doublefamble.sortehub.online/api/stream`
+
+Essa fonte já foi validada como:
+
+* HTTP 200
+* `content-type: text/event-stream`
+* evento inicial: `snapshot`
+* `data.recent` com histórico grande
+* registros com campos como `gameId`, `number`, `color`, `createdAt`, `source`
+* `source`: `Banana Double VIP V1`
+
+Quero criar um painel novo, separado do B35 White Analytics da Blaze.
+
+Escopo do novo projeto:
+
+**Nome:** B35AL VIP ANALYTICS
+**Mercado:** Double VIP Betou
+**Fonte:** DoubleFamble SSE
+**Modo:** painel estatístico/histórico
+**Foco:** branco do Double VIP
+
+Regras dos números:
+
+* `0 = white`
+* `1–7 = red`
+* `8–14 = black`
+
+O projeto deve ter:
+
+1. Coletor SSE real
+2. Botão Conectar
+3. Botão Desconectar
+4. Reconexão automática se o stream cair
+5. Processar evento `snapshot`
+6. Processar eventos novos do stream
+7. Salvar todos os giros, não só brancos
+8. Evitar duplicados por `gameId`, depois `signalId`, depois `number + createdAt`
+9. Banco local do projeto
+10. Histórico recente
+11. Histórico exclusivo dos brancos
+12. Motor de porcentagem estatística
+13. Frequência geral do branco
+14. Frequência 24h, 7d, 30d
+15. Frequência últimos 100 e 300 giros
+16. Ausência atual do branco
+17. Média entre brancos
+18. Maior ausência
+19. Quadrantes Q1, Q2, Q3, Q4
+20. Distribuição por minuto
+21. Distribuição por hora
+22. Semáforo estatístico focado no branco:
+
+* 🔴 baixa confluência estatística
+* 🟡 observação estatística
+* 🟢 alta confluência estatística
+* 💎 pico estatístico histórico
+
+Importante: manter como painel estatístico/histórico. Não usar linguagem de aposta, entrada, gale, green/red ou promessa de acerto.
+
+Quero começar pelo backend com estas rotas:
+
+`GET /api/b35al-vip/status`
+`POST /api/b35al-vip/connect`
+`POST /api/b35al-vip/disconnect`
+`GET /api/b35al-vip/debug-stream`
+`POST /api/b35al-vip/import`
+`POST /api/b35al-vip/clear`
+`GET /api/b35al-vip/export`
+`GET /api/health`
+
+Depois criar o painel React separado com o título:
+
+**B35AL VIP ANALYTICS — Double VIP Betou**
+
+Não misturar com Blaze, BestBlaze ou B35 White antigo.
