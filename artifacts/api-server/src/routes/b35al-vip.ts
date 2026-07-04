@@ -25,12 +25,13 @@ import {
   type RawRecord,
 } from "../lib/vip-collector";
 import { computeStats } from "../lib/vip-stats";
+import { computeB35 } from "../lib/vip-b35";
 
 const router: IRouter = Router();
 
 router.get("/status", async (_req, res): Promise<void> => {
-  const status = await getStatus();
-  res.json(GetVipStatusResponse.parse(status));
+  const [status, b35] = await Promise.all([getStatus(), computeB35()]);
+  res.json(GetVipStatusResponse.parse({ ...status, ...b35 }));
 });
 
 router.post("/connect", async (req, res): Promise<void> => {

@@ -52,7 +52,39 @@ export const GetVipStatusResponse = zod.object({
   "lastEventAt": zod.coerce.date().nullish(),
   "connectedAt": zod.coerce.date().nullish(),
   "reconnectAttempts": zod.number(),
-  "error": zod.string().nullish()
+  "error": zod.string().nullish(),
+  "percentageEngine": zod.object({
+  "whiteRateAll": zod.number(),
+  "whiteRate24h": zod.number(),
+  "whiteRate7d": zod.number(),
+  "whiteRate30d": zod.number(),
+  "whiteRateLast100": zod.number(),
+  "whiteRateLast300": zod.number(),
+  "currentAbsence": zod.number(),
+  "averageGap": zod.number(),
+  "maxGap": zod.number(),
+  "absencePressure": zod.number(),
+  "quadrantPressure": zod.number(),
+  "minutePressure": zod.number(),
+  "flowPressure": zod.number(),
+  "statisticalStrength": zod.number().describe('Descriptive statistical strength 0-100 (not a prediction)'),
+  "level": zod.string().describe('red | yellow | green | diamond'),
+  "label": zod.string()
+}),
+  "b35Modules": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "active": zod.boolean(),
+  "strength": zod.number(),
+  "description": zod.string(),
+  "details": zod.unknown().optional()
+})),
+  "b35Summary": zod.object({
+  "activeModules": zod.number(),
+  "totalModules": zod.number(),
+  "averageStrength": zod.number(),
+  "strongestModules": zod.array(zod.unknown())
+})
 })
 
 

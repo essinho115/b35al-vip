@@ -51,7 +51,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CollectorStatus"
+                $ref: "#/components/schemas/VipStatusFull"
   /b35al-vip/connect:
     post:
       operationId: connectVipStream
@@ -272,6 +272,141 @@ components:
           type: integer
         error:
           type: ["string", "null"]
+    PercentageEngine:
+      type: object
+      required:
+        - whiteRateAll
+        - whiteRate24h
+        - whiteRate7d
+        - whiteRate30d
+        - whiteRateLast100
+        - whiteRateLast300
+        - currentAbsence
+        - averageGap
+        - maxGap
+        - absencePressure
+        - quadrantPressure
+        - minutePressure
+        - flowPressure
+        - statisticalStrength
+        - level
+        - label
+      properties:
+        whiteRateAll:
+          type: number
+        whiteRate24h:
+          type: number
+        whiteRate7d:
+          type: number
+        whiteRate30d:
+          type: number
+        whiteRateLast100:
+          type: number
+        whiteRateLast300:
+          type: number
+        currentAbsence:
+          type: integer
+        averageGap:
+          type: number
+        maxGap:
+          type: integer
+        absencePressure:
+          type: number
+        quadrantPressure:
+          type: number
+        minutePressure:
+          type: number
+        flowPressure:
+          type: number
+        statisticalStrength:
+          type: integer
+          description: Descriptive statistical strength 0-100 (not a prediction)
+        level:
+          type: string
+          description: red | yellow | green | diamond
+        label:
+          type: string
+    B35Module:
+      type: object
+      required:
+        - id
+        - name
+        - active
+        - strength
+        - description
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+        strength:
+          type: number
+        description:
+          type: string
+        details: {}
+    B35Summary:
+      type: object
+      required:
+        - activeModules
+        - totalModules
+        - averageStrength
+        - strongestModules
+      properties:
+        activeModules:
+          type: integer
+        totalModules:
+          type: integer
+        averageStrength:
+          type: number
+        strongestModules:
+          type: array
+          items: {}
+    VipStatusFull:
+      type: object
+      required:
+        - connected
+        - connecting
+        - totalSpins
+        - whiteCount
+        - reconnectAttempts
+        - percentageEngine
+        - b35Modules
+        - b35Summary
+      properties:
+        connected:
+          type: boolean
+        connecting:
+          type: boolean
+        source:
+          type: ["string", "null"]
+        totalSpins:
+          type: integer
+        whiteCount:
+          type: integer
+        lastSpin:
+          oneOf:
+            - $ref: "#/components/schemas/Spin"
+            - type: "null"
+        lastEventAt:
+          type: ["string", "null"]
+          format: date-time
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+        reconnectAttempts:
+          type: integer
+        error:
+          type: ["string", "null"]
+        percentageEngine:
+          $ref: "#/components/schemas/PercentageEngine"
+        b35Modules:
+          type: array
+          items:
+            $ref: "#/components/schemas/B35Module"
+        b35Summary:
+          $ref: "#/components/schemas/B35Summary"
     StreamDebugResult:
       type: object
       required:

@@ -47,6 +47,63 @@ export interface CollectorStatus {
   error?: string | null;
 }
 
+export interface PercentageEngine {
+  whiteRateAll: number;
+  whiteRate24h: number;
+  whiteRate7d: number;
+  whiteRate30d: number;
+  whiteRateLast100: number;
+  whiteRateLast300: number;
+  currentAbsence: number;
+  averageGap: number;
+  maxGap: number;
+  absencePressure: number;
+  quadrantPressure: number;
+  minutePressure: number;
+  flowPressure: number;
+  /** Descriptive statistical strength 0-100 (not a prediction) */
+  statisticalStrength: number;
+  /** red | yellow | green | diamond */
+  level: string;
+  label: string;
+}
+
+export interface B35Module {
+  id: string;
+  name: string;
+  active: boolean;
+  strength: number;
+  description: string;
+  details?: unknown;
+}
+
+export interface B35Summary {
+  activeModules: number;
+  totalModules: number;
+  averageStrength: number;
+  strongestModules: unknown[];
+}
+
+export interface VipStatusFull {
+  connected: boolean;
+  connecting: boolean;
+  /** @nullable */
+  source?: string | null;
+  totalSpins: number;
+  whiteCount: number;
+  lastSpin?: Spin | null;
+  /** @nullable */
+  lastEventAt?: string | null;
+  /** @nullable */
+  connectedAt?: string | null;
+  reconnectAttempts: number;
+  /** @nullable */
+  error?: string | null;
+  percentageEngine: PercentageEngine;
+  b35Modules: B35Module[];
+  b35Summary: B35Summary;
+}
+
 export interface StreamDebugResult {
   sourceUrl: string;
   /** @nullable */

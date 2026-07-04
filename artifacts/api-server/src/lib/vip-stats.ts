@@ -1,6 +1,23 @@
 import { asc } from "drizzle-orm";
 import { db, spinsTable, type Spin } from "@workspace/db";
 
+const TZ = "America/Sao_Paulo";
+
+const spPartsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** Extract hour (0-23) and minute (0-59) in America/Sao_Paulo time. */
+function spParts(date: Date): { hour: number; minute: number } {
+  const parts = spPartsFormatter.formatToParts(date);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0") % 24;
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  return { hour, minute };
+}
+
 function pct(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.round((part / whole) * 10000) / 100;
@@ -23,9 +40,9 @@ function semaphore(
   if (averageGap <= 0) {
     return {
       level: "red",
-      label: "Insufficient data",
+      label: "Baixa confluência estatística para branco",
       score: 0,
-      description: "Not enough recorded whites to compute a statistical state.",
+      description: "Dados insuficientes para calcular um estado estatístico.",
     };
   }
   const ratio = currentAbsence / averageGap;
@@ -33,32 +50,32 @@ function semaphore(
   if (ratio >= 2) {
     return {
       level: "diamond",
-      label: "Extreme absence",
+      label: "Pico estatístico histórico para branco",
       score,
-      description: `Current absence is ${score}x the average gap between whites — a statistically rare stretch.`,
+      description: `A ausência atual é ${score}x a média entre brancos — um trecho estatisticamente raro.`,
     };
   }
   if (ratio >= 1.25) {
     return {
       level: "green",
-      label: "Above-average absence",
+      label: "Alta confluência estatística para branco",
       score,
-      description: `Current absence exceeds the average gap by ${score}x.`,
+      description: `A ausência atual supera a média entre brancos em ${score}x.`,
     };
   }
   if (ratio >= 0.6) {
     return {
       level: "yellow",
-      label: "Near average",
+      label: "Observação estatística para branco",
       score,
-      description: `Current absence is close to the average gap (${score}x).`,
+      description: `A ausência atual está próxima da média entre brancos (${score}x).`,
     };
   }
   return {
     level: "red",
-    label: "Recent white",
+    label: "Baixa confluência estatística para branco",
     score,
-    description: `A white appeared recently — current absence is only ${score}x the average gap.`,
+    description: `Um branco apareceu recentemente — a ausência atual é apenas ${score}x a média.`,
   };
 }
 
@@ -79,11 +96,11 @@ export async function computeStats() {
     all.filter((s) => now - new Date(s.createdAt).getTime() <= ms);
 
   const day = 24 * 60 * 60 * 1000;
-  const frequency24h = windowStat("Last 24h", within(day));
-  const frequency7d = windowStat("Last 7 days", within(7 * day));
-  const frequency30d = windowStat("Last 30 days", within(30 * day));
-  const last100 = windowStat("Last 100", all.slice(-100));
-  const last300 = windowStat("Last 300", all.slice(-300));
+  const frequency24h = windowStat("Últimas 24h", within(day));
+  const frequency7d = windowStat("Últimos 7 dias", within(7 * day));
+  const frequency30d = windowStat("Últimos 30 dias", within(30 * day));
+  const last100 = windowStat("Últimos 100", all.slice(-100));
+  const last300 = windowStat("Últimos 300", all.slice(-300));
 
   const whiteIndexes = all
     .map((s, i) => (s.color === "white" ? i : -1))
@@ -115,7 +132,7 @@ export async function computeStats() {
   ];
   const quadrants = quadrantDefs.map((q) => {
     const inQ = all.filter((s) => {
-      const h = new Date(s.createdAt).getHours();
+      const h = spParts(new Date(s.createdAt)).hour;
       return h >= q.from && h <= q.to;
     });
     const w = inQ.filter((s) => s.color === "white").length;
@@ -129,7 +146,7 @@ export async function computeStats() {
   });
 
   const byHour = Array.from({ length: 24 }, (_, h) => {
-    const inH = all.filter((s) => new Date(s.createdAt).getHours() === h);
+    const inH = all.filter((s) => spParts(new Date(s.createdAt)).hour === h);
     const w = inH.filter((s) => s.color === "white").length;
     return {
       bucket: h,
@@ -140,7 +157,7 @@ export async function computeStats() {
   });
 
   const byMinute = Array.from({ length: 60 }, (_, m) => {
-    const inM = all.filter((s) => new Date(s.createdAt).getMinutes() === m);
+    const inM = all.filter((s) => spParts(new Date(s.createdAt)).minute === m);
     const w = inM.filter((s) => s.color === "white").length;
     return {
       bucket: m,

@@ -30,7 +30,8 @@ import type {
   Spin,
   StatsResponse,
   StreamDebugResult,
-  VipImportInput
+  VipImportInput,
+  VipStatusFull
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -228,9 +229,9 @@ export const getGetVipStatusUrl = () => {
  * Current SSE collector connection status and quick counts
  * @summary Collector status
  */
-export const getVipStatus = async ( options?: RequestInit): Promise<CollectorStatus> => {
+export const getVipStatus = async ( options?: RequestInit): Promise<VipStatusFull> => {
 
-  return customFetch<CollectorStatus>(getGetVipStatusUrl(),
+  return customFetch<VipStatusFull>(getGetVipStatusUrl(),
   {
     ...options,
     method: 'GET'

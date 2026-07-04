@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './b35Module';
+export * from './b35Summary';
 export * from './clearResult';
 export * from './collectorStatus';
 export * from './colorCounts';
@@ -16,6 +18,7 @@ export * from './healthStatus';
 export * from './importResult';
 export * from './listVipSpinsParams';
 export * from './listVipWhitesParams';
+export * from './percentageEngine';
 export * from './quadrantStat';
 export * from './semaphoreStatus';
 export * from './spin';
@@ -23,3 +26,4 @@ export * from './statsResponse';
 export * from './streamDebugResult';
 export * from './vipImportInput';
 export * from './vipImportRecord';
+export * from './vipStatusFull';

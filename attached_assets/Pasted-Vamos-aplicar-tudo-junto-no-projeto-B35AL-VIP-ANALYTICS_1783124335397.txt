@@ -1,0 +1,401 @@
+Vamos aplicar tudo junto no projeto **B35AL VIP ANALYTICS — Double VIP Betou**.
+
+Importante: **não alterar a coleta SSE que já está funcionando**. A fonte atual é:
+
+`https://doublefamble.sortehub.online/api/stream`
+
+Ela é do **Double VIP Betou**, com `source: "Banana Double VIP V1"`.
+
+O projeto deve continuar como **painel estatístico/histórico**, sem linguagem de aposta, sem “entra”, sem “gale”, sem “green/red” e sem promessa de acerto.
+
+---
+
+## 1. Nome, idioma e horário
+
+Aplicar português BR em todo o painel.
+
+Título:
+
+`B35AL VIP ANALYTICS — Double VIP Betou`
+
+Subtítulo:
+
+`Painel estatístico ao vivo focado no branco do Double VIP Betou.`
+
+Timezone obrigatório:
+
+`America/Sao_Paulo`
+
+Datas e horas:
+
+`pt-BR`
+
+A API vem com horário UTC, exemplo:
+
+`2026-07-03T17:46:26.231175+00:00`
+
+No painel precisa exibir convertido para horário de Brasília/São Paulo.
+
+Trocar textos do painel:
+
+* `Connect` → `Conectar`
+* `Disconnect` → `Desconectar`
+* `Connected` → `Conectado`
+* `Disconnected` → `Desconectado`
+* `Live` → `Ao Vivo`
+* `History` → `Histórico`
+* `Whites` → `Brancos`
+* `Analytics` → `Análise Estatística`
+* `Dashboard` → `Painel`
+* `Total Spins` → `Total de Giros`
+* `Total Whites` → `Total de Brancos`
+* `Recent Spins` → `Giros Recentes`
+* `Last Whites` → `Últimos Brancos`
+* `Current Absence` → `Ausência Atual`
+* `Average Gap` → `Média Entre Brancos`
+* `Max Gap` → `Maior Ausência`
+* `White Rate` → `Frequência do Branco`
+* `Statistical Strength` → `Força Estatística`
+* `Level` → `Nível`
+* `Source` → `Fonte`
+* `Last Fetch` → `Última Coleta`
+* `Last Event` → `Último Evento`
+* `Stream Connected` → `Stream Conectado`
+* `Import` → `Importar`
+* `Export` → `Exportar`
+* `Clear` → `Limpar`
+* `Debug` → `Diagnóstico`
+* `Loading` → `Carregando`
+* `No data` → `Sem dados`
+* `Waiting for data` → `Aguardando dados`
+* `Error` → `Erro`
+
+Semáforo estatístico em português:
+
+* 🔴 `Baixa confluência estatística para branco`
+* 🟡 `Observação estatística para branco`
+* 🟢 `Alta confluência estatística para branco`
+* 💎 `Pico estatístico histórico para branco`
+
+---
+
+## 2. Regras do Double VIP Betou
+
+Usar estas regras:
+
+* `0 = white / branco`
+* `1–7 = red / vermelho`
+* `8–14 = black / preto`
+
+Salvar todos os giros, não apenas brancos, porque o motor precisa calcular:
+
+* total de giros;
+* frequência do branco;
+* ausência atual;
+* média entre brancos;
+* distribuição de cores;
+* fluxo recente;
+* quadrantes;
+* minutos;
+* motor B0–B35.
+
+Deduplicação:
+
+1. usar `gameId`;
+2. se não tiver, usar `signalId`;
+3. se não tiver nenhum dos dois, usar `number + createdAt`.
+
+---
+
+## 3. Motor de porcentagem estatística
+
+Manter/criar no `/api/b35al-vip/status` o objeto:
+
+`percentageEngine`
+
+Ele deve retornar:
+
+* `whiteRateAll`
+* `whiteRate24h`
+* `whiteRate7d`
+* `whiteRate30d`
+* `whiteRateLast100`
+* `whiteRateLast300`
+* `currentAbsence`
+* `averageGap`
+* `maxGap`
+* `absencePressure`
+* `quadrantPressure`
+* `minutePressure`
+* `flowPressure`
+* `statisticalStrength`
+* `level`
+* `label`
+
+Semáforo:
+
+* 0–39 = 🔴 baixa confluência estatística para branco
+* 40–64 = 🟡 observação estatística para branco
+* 65–84 = 🟢 alta confluência estatística para branco
+* 85–100 = 💎 pico estatístico histórico para branco
+
+O `statisticalStrength` é uma força estatística descritiva, não previsão.
+
+---
+
+## 4. Adicionar módulos B0–B35
+
+Criar no retorno de:
+
+`GET /api/b35al-vip/status`
+
+um novo campo:
+
+`b35Modules`
+
+Formato de cada módulo:
+
+```ts
+{
+  id: "B0",
+  name: string,
+  active: boolean,
+  strength: number,
+  description: string,
+  details: any
+}
+```
+
+Também criar:
+
+```ts
+b35Summary: {
+  activeModules: number;
+  totalModules: number;
+  averageStrength: number;
+  strongestModules: any[];
+}
+```
+
+Regras:
+
+* cada módulo tem força de 0 a 100;
+* `active = true` quando `strength >= 50`;
+* se não tiver dados suficientes, retornar `active: false` e `strength: 0`;
+* não quebrar se o banco tiver poucos giros;
+* usar todos os giros do banco;
+* branco é `number === 0` ou `color === "white"`;
+* vermelho é 1–7;
+* preto é 8–14;
+* datas em `America/Sao_Paulo`.
+
+---
+
+## 5. Lista dos módulos B0–B35
+
+B0 — Leitura Inicial da Hora
+Analisa giros e brancos na hora atual.
+
+B1 — Estatística Geral do Branco
+Frequência geral do branco no banco.
+
+B2 — Distribuição dos Brancos
+Distribuição por hora, minuto e quadrante.
+
+B3 — Zonas Fortes de Minuto
+Minutos com maior frequência histórica de branco.
+
+B4 — Ausência Atual do Branco
+Giros desde o último branco.
+
+B5 — Puxadores do Branco
+Números fortes no fluxo recente: 13, 14, 1, 7 e 9.
+
+B6 — Gêmeas
+Números repetidos em sequência no fluxo recente.
+
+B7 — Trincas
+Três números iguais em sequência.
+
+B8 — DNA Curto
+Últimos 5, 10 e 20 números do fluxo.
+
+B9 — Quadrantes
+Q1 = minutos 00–14
+Q2 = minutos 15–29
+Q3 = minutos 30–44
+Q4 = minutos 45–59
+
+B10 — Distância Média Entre Brancos
+Compara ausência atual com média histórica entre brancos.
+
+B11 — DNA de Cor
+Sequência recente de cores.
+
+B12 — Alternância
+Mede alternância entre vermelho e preto.
+
+B13 — Surf de Cor
+Sequência atual da mesma cor.
+
+B14 — Quebra de Surf
+Detecta quebra recente de sequência de cor.
+
+B15 — Pressão de Fluxo
+Combina surf, alternância, puxadores, gêmeas e trincas.
+
+B16 — Filtros Complementares
+Agrupa filtros menores de apoio estatístico.
+
+B17 — Retorno Pós-Ausência
+Detecta ausência acima da média histórica.
+
+B18 — M5
+Minutos 00, 05, 10, 15, 20, 25, 30, 35, 40, 45, 50 e 55.
+
+B19 — Minutos Repetidores
+Minutos que repetem branco historicamente.
+
+B20 — Branco Dentado
+Intervalos irregulares/serrilhados entre brancos.
+
+B21 — Branco em 4 Casas
+Novo branco até 4 giros após branco anterior, como estatística histórica.
+
+B22 — Branco Duplo
+Branco seguido de branco ou repetição muito curta.
+
+B23 — Pós-Branco Vivo
+Após sair branco, manter leitura estatística viva por algumas casas.
+
+B24 — Eco Vertical / Coluna
+Repetição de branco no mesmo minuto ou minuto próximo.
+
+B25 — Eco 10 Minutos
+Brancos com diferença aproximada de 10 minutos.
+
+B26 — Ciclo de Ausência
+Classifica ausência atual: baixa, média, alta ou extrema.
+
+B27 — Ciclo de Retorno
+Faixas de ausência onde o branco costuma retornar historicamente.
+
+B28 — Abundância de Brancos
+Períodos com muitos brancos próximos.
+
+B29 — Escassez de Brancos
+Períodos longos com poucos ou nenhum branco.
+
+B30 — Similaridade Histórica
+Compara DNA recente com padrões históricos parecidos.
+
+B31 — Pressão por Quadrante Atual
+Mede se o quadrante atual concentra brancos.
+
+B32 — Pressão por Minuto Atual
+Mede se o minuto atual tem repetição histórica de branco.
+
+B33 — Ranking de Puxadores
+Ranking histórico dos números antes do branco.
+
+B34 — Auditoria Estatística
+Mostra quais módulos mais pesam na força estatística.
+
+B35 — Abundância Pós-Branco
+Módulo especial após sair branco; mede continuidade até 4 casas.
+
+---
+
+## 6. Peso dos módulos no motor
+
+Depois de criar `b35Modules`, ajustar o `percentageEngine.statisticalStrength` para considerar também a média dos módulos ativos, sem exagerar o peso.
+
+Sugestão:
+
+```ts
+statisticalStrength = baseStrength * 0.65 + b35AverageStrength * 0.35
+```
+
+Arredondar para número inteiro de 0 a 100.
+
+---
+
+## 7. Nova aba no frontend
+
+Criar uma nova aba chamada:
+
+`B0–B35`
+
+Título da aba:
+
+`Estratégias Estatísticas B0–B35`
+
+Subtítulo:
+
+`Módulos de leitura histórica e estatística focados no branco do Double VIP Betou.`
+
+No topo da aba mostrar:
+
+* módulos ativos;
+* total de módulos;
+* força média;
+* módulos mais fortes.
+
+Depois listar cards dos módulos com:
+
+* código: B0, B1, B2...
+* nome;
+* status: Ativo/Inativo;
+* força 0–100;
+* descrição;
+* detalhes principais.
+
+Visual:
+
+* módulo ativo: borda verde ou amarela;
+* módulo inativo: borda cinza;
+* força alta: destaque amarelo;
+* manter tema escuro atual.
+
+---
+
+## 8. Rotas que devem continuar funcionando
+
+Manter:
+
+`GET /api/b35al-vip/status`
+`POST /api/b35al-vip/connect`
+`POST /api/b35al-vip/disconnect`
+`GET /api/b35al-vip/debug-stream`
+`POST /api/b35al-vip/import`
+`POST /api/b35al-vip/clear`
+`GET /api/b35al-vip/export`
+`GET /api/health`
+
+Não quebrar:
+
+* coleta SSE;
+* banco;
+* exportação;
+* importação;
+* painel ao vivo;
+* motor de porcentagem já funcionando.
+
+---
+
+## 9. O que conferir depois
+
+Depois da alteração, testar:
+
+1. O painel continua atualizando ao vivo.
+2. Os textos estão em português BR.
+3. As horas aparecem em horário de São Paulo.
+4. O título mostra `B35AL VIP ANALYTICS — Double VIP Betou`.
+5. O `/api/b35al-vip/status` retorna:
+
+   * `percentageEngine`;
+   * `b35Modules`;
+   * `b35Summary`.
+6. A nova aba `B0–B35` aparece no painel.
+7. Os módulos aparecem sem quebrar mesmo com poucos dados.
+8. A coleta SSE continua ativa.
