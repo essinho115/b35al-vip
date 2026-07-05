@@ -382,22 +382,31 @@ function computeBrainInfluence(
 
   let mode: BrainMode = "normal";
 
-  if (
+  /**
+   * REGRA ANTI-TRAVA DO CÉREBRO
+   *
+   * Se o próprio cérebro detectou mercado vivo e o score está acima de 60,
+   * ele não pode ficar preso em conservador apenas porque a auditoria recente caiu.
+   */
+  if (strongLiveMarket && confidence >= 70 && contextScore >= 60) {
+    mode = "agressivo-controlado";
+  } else if (
     confidence >= 62 &&
     marketMode !== "mercado frio" &&
-    (baseData.hasRelevantPuller || strongLiveMarket) &&
-    (learningScore >= 55 || contextScore >= 62)
+    (baseData.hasRelevantPuller ||
+      strongLiveMarket ||
+      baseData.hasQuadrantPressure ||
+      baseData.hasAbsencePressure) &&
+    (learningScore >= 50 || contextScore >= 60)
   ) {
     mode = "agressivo-controlado";
-  }
-
-  if (
-    !strongLiveMarket &&
-    (learningScore <= 35 ||
-      marketMode === "mercado frio" ||
-      (!baseData.hasRelevantPuller &&
-        !baseData.hasAbsencePressure &&
-        !baseData.hasQuadrantPressure))
+  } else if (
+    marketMode === "mercado frio" ||
+    (!strongLiveMarket &&
+      learningScore <= 35 &&
+      !baseData.hasRelevantPuller &&
+      !baseData.hasAbsencePressure &&
+      !baseData.hasQuadrantPressure)
   ) {
     mode = "conservador";
   }
@@ -413,7 +422,7 @@ function computeBrainInfluence(
   const shouldRelaxRules =
     !shouldHold &&
     confidence >= 70 &&
-    contextScore >= 62 &&
+    contextScore >= 60 &&
     (mode === "agressivo-controlado" ||
       strongLiveMarket ||
       baseData.hasRelevantPuller ||
@@ -443,6 +452,10 @@ function computeBrainInfluence(
 
   if (strongLiveMarket) {
     reasons.push("mercado vivo detectado pelo cérebro");
+  }
+
+  if (mode === "agressivo-controlado") {
+    reasons.push("anti-trava ativada: mercado vivo não pode ficar conservador");
   }
 
   if (shouldRelaxRules) {
