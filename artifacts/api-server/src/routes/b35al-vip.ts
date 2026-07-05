@@ -271,9 +271,6 @@ function computeBrainInfluence(
   const operationalWhitePercent =
     context.length > 0 ? (operationalWhiteCount / context.length) * 100 : 0;
 
-  const absenceRatio =
-    baseData.averageGap > 0 ? baseData.absence / baseData.averageGap : 0;
-
   const whiteCluster =
     recent15WhiteCount >= 2 ||
     recent30WhiteCount >= 3 ||
@@ -377,37 +374,51 @@ function computeBrainInfluence(
       (baseData.hasAbsencePressure ? 5 : 0),
   );
 
+  const strongLiveMarket =
+    marketMode === "mercado de branco agrupado" ||
+    marketMode === "mercado aquecido" ||
+    marketMode === "mercado de retorno" ||
+    marketMode === "mercado atrasado";
+
   let mode: BrainMode = "normal";
 
   if (
-    learningScore >= 62 &&
     confidence >= 62 &&
-    baseData.hasRelevantPuller &&
-    marketMode !== "mercado frio"
+    marketMode !== "mercado frio" &&
+    (baseData.hasRelevantPuller || strongLiveMarket) &&
+    (learningScore >= 55 || contextScore >= 62)
   ) {
     mode = "agressivo-controlado";
   }
 
   if (
-    learningScore <= 42 ||
-    marketMode === "mercado frio" ||
-    (!baseData.hasRelevantPuller && !baseData.hasAbsencePressure)
+    !strongLiveMarket &&
+    (learningScore <= 35 ||
+      marketMode === "mercado frio" ||
+      (!baseData.hasRelevantPuller &&
+        !baseData.hasAbsencePressure &&
+        !baseData.hasQuadrantPressure))
   ) {
     mode = "conservador";
   }
 
   const shouldHold =
     mode === "conservador" &&
-    learningScore <= 45 &&
+    learningScore <= 35 &&
+    !strongLiveMarket &&
+    !baseData.hasRelevantPuller &&
     !baseData.hasAbsencePressure &&
     !baseData.hasQuadrantPressure;
 
   const shouldRelaxRules =
-    mode === "agressivo-controlado" &&
-    contextScore >= 68 &&
-    confidence >= 60 &&
-    baseData.hasRelevantPuller &&
-    !shouldHold;
+    !shouldHold &&
+    confidence >= 70 &&
+    contextScore >= 62 &&
+    (mode === "agressivo-controlado" ||
+      strongLiveMarket ||
+      baseData.hasRelevantPuller ||
+      baseData.hasAbsencePressure ||
+      baseData.hasQuadrantPressure);
 
   const finalScore = clampStrength(
     baseData.baseScore * 0.58 + contextScore * 0.28 + learningScore * 0.14,
@@ -429,6 +440,10 @@ function computeBrainInfluence(
         : "sem base suficiente"
     }`,
   ];
+
+  if (strongLiveMarket) {
+    reasons.push("mercado vivo detectado pelo cérebro");
+  }
 
   if (shouldRelaxRules) {
     reasons.push("cérebro autorizou flexibilizar regra fixa");
