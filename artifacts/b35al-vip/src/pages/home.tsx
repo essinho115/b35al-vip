@@ -392,11 +392,28 @@ function getSignalStatusClass(status: string) {
     return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
   }
 
-  if (status === "RED") {
+  if (status === "GREEN CONTINUIDADE") {
+    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
+  }
+
+  if (status === "CONFIRMADO COM CONFLUÊNCIA") {
+    return "border-green-500/40 bg-green-500/15 text-green-300 shadow-[0_0_35px_rgba(34,197,94,0.18)]";
+  }
+
+  if (status === "OBSERVA FORTE") {
+    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
+  }
+
+  if (status === "RED" || status === "ENCERRADO SEM CONFIRMAÇÃO") {
     return "border-red-500/40 bg-red-500/15 text-red-300 shadow-[0_0_35px_rgba(239,68,68,0.18)]";
   }
 
-  if (status === "VALIDANDO G1" || status === "VALIDANDO G0") {
+  if (
+    status === "VALIDANDO G1" ||
+    status === "VALIDANDO G0" ||
+    status === "BRANCO DUPLO EM OBSERVAÇÃO" ||
+    status === "PÓS-BRANCO ATIVO"
+  ) {
     return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
   }
 
@@ -408,11 +425,26 @@ function getSignalStatusClass(status: string) {
 }
 
 function getSignalAccent(status: string) {
-  if (status === "GREEN BRANCO") return "white" as const;
-  if (status === "RED") return "red" as const;
-  if (status === "VALIDANDO G1" || status === "VALIDANDO G0") {
+  if (status === "GREEN BRANCO" || status === "GREEN CONTINUIDADE") {
+    return "white" as const;
+  }
+
+  if (status === "CONFIRMADO COM CONFLUÊNCIA") return "green" as const;
+
+  if (status === "RED" || status === "ENCERRADO SEM CONFIRMAÇÃO") {
+    return "red" as const;
+  }
+
+  if (
+    status === "VALIDANDO G1" ||
+    status === "VALIDANDO G0" ||
+    status === "OBSERVA FORTE" ||
+    status === "BRANCO DUPLO EM OBSERVAÇÃO" ||
+    status === "PÓS-BRANCO ATIVO"
+  ) {
     return "gold" as const;
   }
+
   if (status === "PRÓXIMO") return "blue" as const;
   return "default" as const;
 }
@@ -606,9 +638,11 @@ function PremiumMiniCard({
       <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
         {label}
       </div>
+
       <div className="mt-1 text-xl font-black font-mono text-foreground break-words">
         {value}
       </div>
+
       {detail && (
         <div className="mt-1 text-[10px] text-muted-foreground leading-snug">
           {detail}
@@ -1386,9 +1420,12 @@ export default function Home() {
       `Mercado: ${brainMarketMode}`,
       `Lista ativa: ${
         activeListItem
-          ? `${String(activeListItem.projectedHour).padStart(2, "0")}:${String(
-              activeListItem.minute,
-            ).padStart(2, "0")}`
+          ? `${String(
+              activeListItem.projectedHour ?? currentHour ?? 0,
+            ).padStart(
+              2,
+              "0",
+            )}:${String(activeListItem.minute).padStart(2, "0")}`
           : "sem faixa ativa"
       }`,
       `Puxadores pré-branco 3h: ${
@@ -1555,6 +1592,163 @@ export default function Home() {
     };
   })();
 
+  const doubleWhiteDNA = (() => {
+    const lastWhiteItem = sortedLiveSpins
+      .map((spin, index) => ({
+        spin,
+        index,
+      }))
+      .filter((item) => isWhiteResult(item.spin))
+      .at(-1);
+
+    if (!lastWhiteItem) {
+      return {
+        active: false,
+        status: "AGUARDANDO BRANCO",
+        title: "Sem branco recente",
+        house: "—",
+        score: 0,
+        confidence: 0,
+        lastWhiteTime: "—",
+        puller: "sem puxador",
+        decision: "aguardando novo branco para ativar o DNA pós-branco",
+        reasons: [
+          "Nenhum branco recente encontrado no histórico ao vivo.",
+          "O DNA do Branco Duplo só ativa após um branco real.",
+        ],
+      };
+    }
+
+    const lastWhite = lastWhiteItem.spin;
+    const lastWhitePosition = lastWhiteItem.index;
+    const spinsAfterWhite = sortedLiveSpins.slice(lastWhitePosition + 1);
+    const housesAfterWhite = spinsAfterWhite.length;
+    const withinFourHouses = housesAfterWhite <= 4;
+    const immediateDouble = housesAfterWhite === 0;
+    const whiteReturned = spinsAfterWhite.some(isWhiteResult);
+
+    const previousSpin =
+      lastWhitePosition > 0 ? sortedLiveSpins[lastWhitePosition - 1] : null;
+
+    const previousNumber = Number(previousSpin?.number);
+
+    const hasPreviousPuller =
+      Number.isFinite(previousNumber) &&
+      previousNumber !== 0 &&
+      ((pullerCounts[previousNumber] ?? 0) >= 2 ||
+        relevantPullers.some((item) => item.number === previousNumber));
+
+    const hasRelevantPuller = hasPreviousPuller || relevantPullers.length > 0;
+
+    const liveMarketStrong =
+      panelScore >= 70 ||
+      brainScore >= 70 ||
+      brainConfidence >= 70 ||
+      brainMode === "agressivo-controlado" ||
+      brainShouldRelaxRules;
+
+    const listSupport =
+      Boolean(activeListItem) &&
+      (activeListItem?.status === "ativo agora" ||
+        activeListItem?.status === "próximo" ||
+        activeListStrength >= 60);
+
+    const calculatorSupport = whiteCalculatorRows.some(
+      (row) => row.inMentorList && row.hasPuller && row.distance <= 8,
+    );
+
+    const quadrantSupport =
+      currentQuadrant !== "—" &&
+      (currentQuadrant === "Q2" ||
+        currentQuadrant === "Q3" ||
+        currentQuadrant === "Q4");
+
+    const absenceSupport = currentAbsence >= Math.max(8, averageGap * 0.7);
+
+    const score = clampStrength(
+      (hasRelevantPuller ? 24 : 0) +
+        (liveMarketStrong ? 24 : 0) +
+        (listSupport ? 16 : 0) +
+        (calculatorSupport ? 14 : 0) +
+        (quadrantSupport ? 10 : 0) +
+        (absenceSupport ? 8 : 0) +
+        (withinFourHouses ? 4 : 0),
+    );
+
+    const confidence = clampStrength(
+      brainConfidence * 0.45 +
+        brainScore * 0.25 +
+        panelScore * 0.2 +
+        (hasRelevantPuller ? 10 : 0),
+    );
+
+    let status = "PÓS-BRANCO ATIVO";
+    let title = "Observando continuidade";
+    let decision = "observar até 4 casas, sem confirmação isolada";
+
+    if (!withinFourHouses && !whiteReturned) {
+      status = "ENCERRADO SEM CONFIRMAÇÃO";
+      title = "Janela pós-branco fechada";
+      decision = "passou de 4 casas sem novo branco";
+    } else if (whiteReturned) {
+      status = "GREEN CONTINUIDADE";
+      title = "Branco retornou na janela";
+      decision = "branco retornou dentro das 4 casas";
+    } else if (score >= 78 && confidence >= 70 && hasRelevantPuller) {
+      status = "CONFIRMADO COM CONFLUÊNCIA";
+      title = "DNA forte para continuidade";
+      decision =
+        "pós-branco confirmado por puxador + cérebro + mercado/lista/calculadora";
+    } else if (score >= 58 && hasRelevantPuller) {
+      status = "OBSERVA FORTE";
+      title = "Confluência parcial";
+      decision = "tem puxador e contexto, mas ainda precisa confirmação";
+    } else if (immediateDouble) {
+      status = "BRANCO DUPLO EM OBSERVAÇÃO";
+      title = "Possível duplo imediato";
+      decision = "aguardando primeira casa após o branco";
+    }
+
+    const houseLabel = withinFourHouses ? `${housesAfterWhite}/4` : "4/4+";
+
+    const pullerLabel = hasPreviousPuller
+      ? `${previousNumber} antes do branco`
+      : relevantPullers.length > 0
+        ? `${relevantPullers[0].number} (${relevantPullers[0].count}x)`
+        : "sem puxador relevante";
+
+    const reasons = [
+      `Último branco: ${fmtTime(lastWhite.createdAt)}`,
+      `Casa pós-branco: ${houseLabel}`,
+      `Puxador: ${pullerLabel}`,
+      `Cérebro: ${brainStatusLabel} • ${brainScore}/100`,
+      `Confiança: ${confidence}/100`,
+      `Mercado: ${brainMarketMode}`,
+      listSupport
+        ? "Lista B35AL apoia a janela atual"
+        : "Lista B35AL sem apoio forte agora",
+      calculatorSupport
+        ? "Calculadora do Branco apoia o minuto próximo"
+        : "Calculadora sem confirmação próxima",
+      whiteReturned
+        ? "Novo branco já retornou dentro da janela"
+        : "Ainda sem novo branco na janela pós-branco",
+    ];
+
+    return {
+      active: true,
+      status,
+      title,
+      house: houseLabel,
+      score,
+      confidence,
+      lastWhiteTime: fmtTime(lastWhite.createdAt),
+      puller: pullerLabel,
+      decision,
+      reasons,
+    };
+  })();
+
   const analysisReasons = [
     currentAbsence > averageGap
       ? `Ausência acima da média: ${currentAbsence} giros contra média ${averageGap.toFixed(
@@ -1571,6 +1765,7 @@ export default function Home() {
       : "Nenhuma pedra antecedeu o branco 2x ou mais nas últimas 3h",
     `Cérebro: ${brainStatusLabel} • ${brainScore}/100 • confiança ${brainConfidence}/100`,
     `Sinal B35AL: ${b35alLiveSignal.status} • alvo ${b35alLiveSignal.target} • casa ${b35alLiveSignal.currentHouse}`,
+    `DNA Branco Duplo: ${doubleWhiteDNA.status} • casa ${doubleWhiteDNA.house} • score ${doubleWhiteDNA.score}/100`,
     `Modo de mercado: ${brainMarketMode}`,
     `Hora atual ${currentHour ?? "—"}h em leitura: ${hourTemperature}`,
     `Próxima hora ${nextHour ?? "—"}h: ${nextHourProgression}`,
@@ -1629,12 +1824,12 @@ export default function Home() {
 
                   <p className="text-[11px] text-muted-foreground mt-1 font-mono uppercase tracking-widest">
                     Semáforo • Cérebro Adaptativo • Lista B35AL • Calculadora •
-                    Histórico 300 • Horário de Brasília • Monitoramento 24h
+                    DNA do Branco Duplo • Histórico 300 • Horário de Brasília
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-yellow-300 shadow-[0_0_18px_rgba(234,179,8,0.18)]">
-                      Premium v5.1
+                      Premium v5.2
                     </span>
 
                     <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-green-300">
@@ -1649,8 +1844,8 @@ export default function Home() {
                       Base 10K + fallback 300
                     </span>
 
-                    <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-blue-300">
-                      Auditoria +3 casas
+                    <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-white">
+                      DNA Branco Duplo até 4 casas
                     </span>
                   </div>
                 </div>
@@ -1689,10 +1884,10 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Total de brancos"
-                  value={fmtNumber(status?.whiteCount)}
-                  detail={`freq. ${fmtPercent(overallWhitePercent)}`}
-                  accent="white"
+                  label="DNA Duplo"
+                  value={doubleWhiteDNA.status}
+                  detail={`casa ${doubleWhiteDNA.house}`}
+                  accent={getSignalAccent(doubleWhiteDNA.status)}
                 />
               </div>
             </div>
@@ -1719,8 +1914,8 @@ export default function Home() {
                   Mercado: {brainMarketMode}
                 </span>
 
-                <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-green-300">
-                  Verde: valida até +{GREEN_VALIDATION_HOUSES} casas
+                <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-white">
+                  Pós-branco: até 4 casas
                 </span>
               </div>
 
@@ -1877,11 +2072,10 @@ export default function Home() {
                     </h2>
 
                     <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-2xl">
-                      {getMarketTemperature(panelScore)}. O semáforo agora
-                      recebe influência do Cérebro Adaptativo, cruzando
-                      ausência, frequência, Lista B35AL, puxadores pré-branco,
-                      quadrante, mercado atual, auditoria de verdes e
-                      aprendizado recente.
+                      {getMarketTemperature(panelScore)}. O semáforo recebe
+                      influência do Cérebro Adaptativo, cruzando ausência,
+                      frequência, Lista B35AL, puxadores pré-branco, quadrante,
+                      mercado atual, auditoria de verdes e DNA pós-branco.
                     </p>
                   </div>
 
@@ -1959,9 +2153,9 @@ export default function Home() {
 
                       <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
                         {brainShouldHold
-                          ? "O cérebro está segurando o verde porque a confirmação recente ainda está fraca."
+                          ? "O cérebro está segurando porque a confirmação recente ainda está fraca."
                           : brainShouldRelaxRules
-                            ? "O cérebro autorizou flexibilizar a regra fixa porque o mercado mudou e existe confluência adaptativa."
+                            ? "O cérebro autorizou flexibilizar porque o mercado mudou e existe confluência adaptativa."
                             : "O cérebro está influenciando o semáforo sem soltar verde falso."}
                       </div>
                     </div>
@@ -2080,8 +2274,99 @@ export default function Home() {
                   </div>
                 </div>
 
+                <div
+                  className={`mt-5 rounded-3xl border p-4 ${getSignalStatusClass(
+                    doubleWhiteDNA.status,
+                  )}`}
+                >
+                  <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-[0.28em]">
+                        DNA do Branco Duplo — Pós-Branco 10K
+                      </div>
+
+                      <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
+                        ⚪ {doubleWhiteDNA.status}
+                      </div>
+
+                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        Último branco:{" "}
+                        <span className="text-white">
+                          {doubleWhiteDNA.lastWhiteTime}
+                        </span>{" "}
+                        • Casa pós-branco:{" "}
+                        <span className="text-yellow-300">
+                          {doubleWhiteDNA.house}
+                        </span>{" "}
+                        • {doubleWhiteDNA.title}
+                      </div>
+
+                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                        {doubleWhiteDNA.decision}
+                      </div>
+
+                      <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                        Analisa branco duplo imediato e retorno até 4 casas,
+                        usando histórico 10K, últimos 300 giros, puxadores 3h,
+                        Lista B35AL, Calculadora e Cérebro Adaptativo.
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+                      <PremiumMiniCard
+                        label="Score DNA"
+                        value={`${doubleWhiteDNA.score}/100`}
+                        detail={doubleWhiteDNA.status}
+                        accent={getSignalAccent(doubleWhiteDNA.status)}
+                      />
+
+                      <PremiumMiniCard
+                        label="Confiança"
+                        value={`${doubleWhiteDNA.confidence}/100`}
+                        detail="força do cérebro"
+                        accent={
+                          doubleWhiteDNA.confidence >= 70
+                            ? "green"
+                            : doubleWhiteDNA.confidence >= 55
+                              ? "gold"
+                              : "red"
+                        }
+                      />
+
+                      <PremiumMiniCard
+                        label="Casa"
+                        value={doubleWhiteDNA.house}
+                        detail="janela até 4 casas"
+                        accent="blue"
+                      />
+
+                      <PremiumMiniCard
+                        label="Puxador"
+                        value={doubleWhiteDNA.puller}
+                        detail="pré-branco / 3h"
+                        accent={
+                          doubleWhiteDNA.puller.includes("sem")
+                            ? "default"
+                            : "green"
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-2">
+                    {doubleWhiteDNA.reasons.slice(0, 6).map((reason, index) => (
+                      <div
+                        key={`${reason}-${index}`}
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[10px] text-muted-foreground"
+                      >
+                        <span className="text-white">●</span> {reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {analysisReasons.slice(0, 4).map((reason, index) => (
+                  {analysisReasons.slice(0, 6).map((reason, index) => (
                     <div
                       key={`${reason}-${index}`}
                       className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-[11px] text-muted-foreground"
@@ -2128,10 +2413,11 @@ export default function Home() {
                   value={activeListItem ? activeListItem.status : "aguardando"}
                   detail={
                     activeListItem
-                      ? `${String(activeListItem.projectedHour).padStart(
-                          2,
-                          "0",
-                        )}:${String(activeListItem.minute).padStart(2, "0")}`
+                      ? `${String(
+                          activeListItem.projectedHour ?? currentHour ?? 0,
+                        ).padStart(2, "0")}:${String(
+                          activeListItem.minute,
+                        ).padStart(2, "0")}`
                       : "sem faixa ativa"
                   }
                   accent={activeListItem ? "gold" : "default"}
@@ -2353,10 +2639,10 @@ export default function Home() {
                     />
 
                     <PremiumMiniCard
-                      label="Mercado"
-                      value={brainMarketMode}
-                      detail="modo atual"
-                      accent="gold"
+                      label="DNA Duplo"
+                      value={`${doubleWhiteDNA.score}/100`}
+                      detail={doubleWhiteDNA.status}
+                      accent={getSignalAccent(doubleWhiteDNA.status)}
                     />
                   </div>
 
@@ -2527,59 +2813,64 @@ export default function Home() {
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-sm rounded-3xl">
-                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                    Quadrantes Q1/Q2/Q3/Q4
+              <Card className="border-white/20 bg-white/[0.06] shadow-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-white font-mono">
+                    DNA Pós-Branco até 4 Casas
                   </CardTitle>
                 </CardHeader>
 
-                <CardContent className="p-4 flex flex-col gap-4">
-                  {stats?.quadrants?.map((quad) => (
-                    <div key={quad.quadrant} className="group">
-                      <div className="flex justify-between text-[10px] font-mono mb-1.5 uppercase">
-                        <span className="font-bold text-muted-foreground group-hover:text-foreground transition-colors">
-                          {quad.label}
-                        </span>
-                        <span className="text-muted-foreground">
-                          <span className="text-foreground font-bold">
-                            {quad.whitePercent.toFixed(1)}%
-                          </span>{" "}
-                          ({quad.whiteCount})
-                        </span>
-                      </div>
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <PremiumMiniCard
+                      label="Status"
+                      value={doubleWhiteDNA.status}
+                      detail={doubleWhiteDNA.title}
+                      accent={getSignalAccent(doubleWhiteDNA.status)}
+                    />
 
-                      <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            quad.whitePercent > overallWhitePercent
-                              ? "bg-yellow-400"
-                              : "bg-muted-foreground"
-                          }`}
-                          style={{
-                            width: `${Math.min(quad.whitePercent * 4, 100)}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    <PremiumMiniCard
+                      label="Casa"
+                      value={doubleWhiteDNA.house}
+                      detail="janela pós-branco"
+                      accent="blue"
+                    />
 
-                  {!stats?.quadrants?.length && (
-                    <p className="text-xs text-muted-foreground font-mono">
-                      Sem quadrantes carregados.
-                    </p>
-                  )}
+                    <PremiumMiniCard
+                      label="Score"
+                      value={`${doubleWhiteDNA.score}/100`}
+                      detail="DNA do duplo"
+                      accent={getSignalAccent(doubleWhiteDNA.status)}
+                    />
+
+                    <PremiumMiniCard
+                      label="Confiança"
+                      value={`${doubleWhiteDNA.confidence}/100`}
+                      detail="cérebro"
+                      accent={
+                        doubleWhiteDNA.confidence >= 70
+                          ? "green"
+                          : doubleWhiteDNA.confidence >= 55
+                            ? "gold"
+                            : "red"
+                      }
+                    />
+                  </div>
+
+                  <p className="mt-4 text-[10px] text-muted-foreground leading-relaxed">
+                    {doubleWhiteDNA.decision}
+                  </p>
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-sm flex-1 flex flex-col rounded-3xl">
-                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50 shrink-0">
+              <Card className="border-border bg-card shadow-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
                     Últimos Brancos
                   </CardTitle>
                 </CardHeader>
 
-                <CardContent className="p-0 flex-1 overflow-hidden relative min-h-[220px]">
+                <CardContent className="p-0 flex-1 overflow-hidden relative min-h-[320px]">
                   <div className="absolute inset-0 overflow-y-auto custom-scrollbar p-2">
                     <div className="flex flex-col gap-1">
                       {whites?.map((white) => (
@@ -2670,24 +2961,11 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Cérebro"
-                    value={brainMode}
-                    detail={brainStatusLabel}
-                    accent={brainAccent as any}
+                    label="DNA Duplo"
+                    value={doubleWhiteDNA.status}
+                    detail={`casa ${doubleWhiteDNA.house}`}
+                    accent={getSignalAccent(doubleWhiteDNA.status)}
                   />
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Regra da lista
-                  </div>
-
-                  <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                    Histórico 10K encontra o horário quente. O horário atual
-                    aproxima a faixa. O mercado ao vivo de 300 giros, o cérebro
-                    adaptativo e os puxadores pré-branco de 3h liberam ou
-                    seguram a força.
-                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -2718,8 +2996,10 @@ export default function Home() {
                           </div>
 
                           <div className="mt-1 text-3xl font-black font-mono text-white">
-                            {String(item.projectedHour).padStart(2, "0")}:
-                            {String(item.minute).padStart(2, "0")}
+                            {String(
+                              item.projectedHour ?? currentHour ?? 0,
+                            ).padStart(2, "0")}
+                            :{String(item.minute).padStart(2, "0")}
                           </div>
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
@@ -2770,12 +3050,6 @@ export default function Home() {
                           </div>
                         </div>
                       </div>
-
-                      <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
-                        Distância do minuto atual: {item.distance} min. A lista
-                        marca observação; a força final depende do fluxo ao vivo
-                        e da influência do cérebro.
-                      </p>
                     </div>
                   ))}
 
@@ -2830,10 +3104,10 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Lista B35AL"
-                    value={fmtNumber(allListMinutes.length)}
-                    detail="minutos analisados"
-                    accent="blue"
+                    label="DNA Duplo"
+                    value={`${doubleWhiteDNA.score}/100`}
+                    detail={doubleWhiteDNA.status}
+                    accent={getSignalAccent(doubleWhiteDNA.status)}
                   />
                 </div>
 
@@ -2854,18 +3128,9 @@ export default function Home() {
                     </div>
 
                     <div>
-                      <span className="text-red-300">Filtro novo:</span> branco
-                      duplo/triplo não entra como pedra antes ou depois.
-                    </div>
-
-                    <div>
-                      <span className="text-green-300">Verde:</span> cálculo +
-                      Lista B35AL + puxador pré-branco 3h + cérebro adaptativo.
-                    </div>
-
-                    <div>
-                      <span className="text-blue-300">Filtro:</span> prioriza
-                      minuto atual/próximo e remove cálculo duplicado.
+                      <span className="text-white">3.</span> DNA pós-branco:
+                      branco duplo ou retorno até 4 casas só confirma com
+                      puxador + cérebro + confluência.
                     </div>
                   </div>
                 </div>
@@ -2965,13 +3230,6 @@ export default function Home() {
                           </div>
                         </div>
                       </div>
-
-                      <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
-                        A força verde só aparece quando o minuto calculado cruza
-                        com a Lista B35AL e existe puxador pré-branco ativo. O
-                        cérebro ajuda a segurar ou flexibilizar conforme o
-                        mercado.
-                      </p>
                     </div>
                   ))}
 
@@ -2979,8 +3237,7 @@ export default function Home() {
                     <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
                       CALCULADORA AGUARDANDO DADOS. É NECESSÁRIO HISTÓRICO AO
                       VIVO COM BRANCOS, PEDRA ANTES E PEDRA DEPOIS PARA GERAR A
-                      LISTA. BRANCO DUPLO/TRIPLO NÃO ENTRA COMO PEDRA ANTES OU
-                      DEPOIS NO CÁLCULO CONFIRMADO.
+                      LISTA.
                     </div>
                   )}
                 </div>
@@ -3041,88 +3298,20 @@ export default function Home() {
             <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Puxadores Pré-Branco — Últimas 3h
+                  Leitura do Mentor
                 </CardTitle>
               </CardHeader>
 
-              <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-green-500/20 bg-green-500/10 p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-green-300">
-                    Relevantes
-                  </div>
-
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Conta somente a pedra imediatamente anterior ao branco. 2x
-                    ou mais nas últimas 3h = puxador relevante.
-                  </p>
-
-                  <div className="mt-3 flex flex-col gap-2">
-                    {relevantPullers.length > 0 ? (
-                      relevantPullers.map((item) => (
-                        <div
-                          key={item.number}
-                          className="flex items-center justify-between rounded-xl border border-white/10 bg-black/25 px-3 py-2"
-                        >
-                          <span className="font-mono font-black text-yellow-300">
-                            {item.number}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {item.count}x
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-xs text-muted-foreground">
-                        Nenhuma pedra antecedeu o branco 2x ou mais nas últimas
-                        3h.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-yellow-300">
-                    Apoio / Contexto
-                  </div>
-
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    1x antes do branco = apoio/contexto. Não sustenta leitura
-                    sozinho.
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {supporterPullers.length > 0 ? (
-                      supporterPullers.map((item) => (
-                        <span
-                          key={item.number}
-                          className="rounded-full border border-white/10 bg-black/25 px-3 py-1 text-xs font-mono text-muted-foreground"
-                        >
-                          {item.number} • {item.count}x
-                        </span>
-                      ))
-                    ) : (
-                      <div className="text-xs text-muted-foreground">
-                        Nenhuma pedra de apoio/contexto detectada no momento.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="md:col-span-2 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Leitura do Mentor
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {analysisReasons.map((reason, index) => (
-                      <div
-                        key={`${reason}-${index}`}
-                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
-                      >
-                        <span className="text-yellow-300">●</span> {reason}
-                      </div>
-                    ))}
-                  </div>
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {analysisReasons.map((reason, index) => (
+                    <div
+                      key={`${reason}-${index}`}
+                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                    >
+                      <span className="text-yellow-300">●</span> {reason}
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
@@ -3141,9 +3330,8 @@ export default function Home() {
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                   O cérebro cruza Lista B35AL, horário atual, progressão para a
-                  próxima hora, histórico, mercado ao vivo de 300 giros,
-                  puxadores pré-branco das últimas 3h, auditoria verde e modo de
-                  mercado.
+                  próxima hora, histórico, mercado ao vivo, puxadores, auditoria
+                  verde e DNA do Branco Duplo.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
@@ -3168,47 +3356,17 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
+                    label="DNA duplo"
+                    value={`${doubleWhiteDNA.score}/100`}
+                    detail={doubleWhiteDNA.status}
+                    accent={getSignalAccent(doubleWhiteDNA.status)}
+                  />
+
+                  <PremiumMiniCard
                     label="Mercado"
                     value={brainMarketMode}
                     detail="contexto atual"
                     accent="blue"
-                  />
-
-                  <PremiumMiniCard
-                    label="Aprendizado"
-                    value={`${brainLearningScore}/100`}
-                    detail="base da auditoria verde"
-                    accent="green"
-                  />
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <PremiumMiniCard
-                    label="Cérebro"
-                    value={`${brainScore}/100`}
-                    detail="leitura de contexto"
-                    accent={brainAccent as any}
-                  />
-
-                  <PremiumMiniCard
-                    label="Confiança"
-                    value={`${brainConfidence}/100`}
-                    detail="qualidade da decisão"
-                    accent="blue"
-                  />
-
-                  <PremiumMiniCard
-                    label="Flexibiliza regra"
-                    value={brainShouldRelaxRules ? "SIM" : "NÃO"}
-                    detail="não fica preso a uma estratégia"
-                    accent={brainShouldRelaxRules ? "green" : "default"}
-                  />
-
-                  <PremiumMiniCard
-                    label="Segura entrada"
-                    value={brainShouldHold ? "SIM" : "NÃO"}
-                    detail="evita verde falso"
-                    accent={brainShouldHold ? "red" : "green"}
                   />
                 </div>
               </CardContent>
@@ -3217,67 +3375,23 @@ export default function Home() {
             <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Comportamento do Branco por Horário
+                  Explicação do Cérebro Adaptativo
                 </CardTitle>
               </CardHeader>
 
               <CardContent className="p-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
-                    <div className="text-[10px] font-mono uppercase tracking-widest text-yellow-300">
-                      Hora atual
+                <div className="flex flex-col gap-2">
+                  {(brainReasons.length > 0
+                    ? brainReasons
+                    : analysisReasons
+                  ).map((reason: string, index: number) => (
+                    <div
+                      key={`${reason}-${index}`}
+                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                    >
+                      <span className="text-blue-300">●</span> {reason}
                     </div>
-
-                    <div className="mt-2 text-3xl font-black font-mono">
-                      {currentHour ?? "—"}h
-                    </div>
-
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      Branco na hora: {fmtPercent(currentHourWhitePercent)}
-                    </div>
-
-                    <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                      {hourTemperature}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4">
-                    <div className="text-[10px] font-mono uppercase tracking-widest text-blue-300">
-                      Próxima hora
-                    </div>
-
-                    <div className="mt-2 text-3xl font-black font-mono">
-                      {nextHour ?? "—"}h
-                    </div>
-
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      Branco na próxima hora: {fmtPercent(nextHourWhitePercent)}
-                    </div>
-
-                    <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                      {nextHourProgression}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-blue-300">
-                    Explicação do Cérebro Adaptativo
-                  </div>
-
-                  <div className="mt-3 flex flex-col gap-2">
-                    {(brainReasons.length > 0
-                      ? brainReasons
-                      : analysisReasons
-                    ).map((reason: string, index: number) => (
-                      <div
-                        key={`${reason}-${index}`}
-                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
-                      >
-                        <span className="text-blue-300">●</span> {reason}
-                      </div>
-                    ))}
-                  </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
@@ -3318,10 +3432,10 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Brancos 3h"
-                  value={fmtNumber(recentWhiteSpins.length)}
-                  detail={`${preWhitePullerRecords.length} pedras pré-branco`}
-                  accent="green"
+                  label="DNA duplo"
+                  value={doubleWhiteDNA.house}
+                  detail={doubleWhiteDNA.status}
+                  accent={getSignalAccent(doubleWhiteDNA.status)}
                 />
               </CardContent>
             </Card>
@@ -3364,10 +3478,10 @@ export default function Home() {
               />
 
               <PremiumMiniCard
-                label="Cérebro"
-                value={`${brainScore}/100`}
-                detail={brainStatusLabel}
-                accent={brainAccent as any}
+                label="DNA Duplo"
+                value={`${doubleWhiteDNA.score}/100`}
+                detail={doubleWhiteDNA.status}
+                accent={getSignalAccent(doubleWhiteDNA.status)}
               />
             </div>
 
@@ -3499,53 +3613,11 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Cérebro"
-                    value={brainStatusLabel}
-                    detail={`${brainScore}/100 • ${brainMode}`}
-                    accent={brainAccent as any}
+                    label="DNA duplo"
+                    value={doubleWhiteDNA.status}
+                    detail={`casa ${doubleWhiteDNA.house}`}
+                    accent={getSignalAccent(doubleWhiteDNA.status)}
                   />
-
-                  <PremiumMiniCard
-                    label="Mercado"
-                    value={brainMarketMode}
-                    detail={`${brainConfidence}/100 confiança`}
-                    accent="blue"
-                  />
-
-                  <PremiumMiniCard
-                    label="Casa atual"
-                    value={`${currentGreenValidation.currentHouse}/${GREEN_VALIDATION_HOUSES}`}
-                    detail={
-                      currentGreenValidation.currentHouse === 0
-                        ? "aguardando casa 1"
-                        : `validando casa ${currentGreenValidation.currentHouse}`
-                    }
-                    accent={currentGreenValidation.active ? "blue" : "default"}
-                  />
-
-                  <PremiumMiniCard
-                    label="Casas restantes"
-                    value={`${currentGreenValidation.housesLeft}`}
-                    detail="até fechar a validação"
-                    accent={currentGreenValidation.active ? "gold" : "default"}
-                  />
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Motivos registrados
-                  </div>
-
-                  <div className="mt-3 flex flex-col gap-2">
-                    {currentGreenValidation.reasons.map((reason, index) => (
-                      <div
-                        key={`${reason}-${index}`}
-                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
-                      >
-                        <span className="text-green-300">●</span> {reason}
-                      </div>
-                    ))}
-                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -3599,16 +3671,19 @@ export default function Home() {
                             value={`${row.score ?? "—"}`}
                             accent="gold"
                           />
+
                           <PremiumMiniCard
                             label="Casa"
                             value={`${row.house ?? "—"}`}
                             accent={row.confirmed ? "green" : "red"}
                           />
+
                           <PremiumMiniCard
                             label="Minuto"
                             value={`${row.minute ?? "—"}`}
                             accent="blue"
                           />
+
                           <PremiumMiniCard
                             label="Quadrante"
                             value={`${row.quadrant ?? "—"}`}
@@ -3634,31 +3709,8 @@ export default function Home() {
                       Ainda não existe histórico salvo de verdes confirmados ou
                       não confirmados. Quando o verde ativar, esta tela mostra a
                       casa atual, as casas restantes e depois registra se
-                      confirmou ou não confirmou até +{GREEN_VALIDATION_HOUSES}.
+                      confirmou ou não confirmou.
                     </p>
-
-                    <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <PremiumMiniCard
-                        label="Janela"
-                        value={`+${GREEN_VALIDATION_HOUSES} casas`}
-                        detail="padrão inicial"
-                        accent="green"
-                      />
-
-                      <PremiumMiniCard
-                        label="Confirmação"
-                        value="branco até +3"
-                        detail="verde confirmou"
-                        accent="white"
-                      />
-
-                      <PremiumMiniCard
-                        label="Falha"
-                        value="sem branco"
-                        detail="verde não confirmou"
-                        accent="red"
-                      />
-                    </div>
                   </div>
                 )}
               </CardContent>
@@ -3696,10 +3748,10 @@ export default function Home() {
               />
 
               <PremiumMiniCard
-                label="Cérebro"
-                value={`${brainScore}/100`}
-                detail={brainStatusLabel}
-                accent={brainAccent as any}
+                label="DNA Duplo"
+                value={`${doubleWhiteDNA.score}/100`}
+                detail={doubleWhiteDNA.status}
+                accent={getSignalAccent(doubleWhiteDNA.status)}
               />
             </div>
 
@@ -3736,7 +3788,7 @@ export default function Home() {
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
           background: hsl(var(--muted-foreground));
         }
-        `}</style>
+      `}</style>
     </div>
   );
 }
