@@ -35,6 +35,9 @@ import {
   Boxes,
   CheckCircle2,
   Circle,
+  ListChecks,
+  ShieldCheck,
+  Calculator,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,6 +53,10 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 const REFETCH_INTERVAL = 4000;
+const LIVE_HISTORY_LIMIT = 300;
+const FULL_HISTORY_LIMIT = 10000;
+const LIVE_PULLERS_WINDOW_MS = 3 * 60 * 60 * 1000;
+const GREEN_VALIDATION_HOUSES = 3;
 const TZ = "America/Sao_Paulo";
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", {
@@ -74,33 +81,35 @@ const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", {
   second: "2-digit",
 });
 
+const minuteFmt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TZ,
+  minute: "2-digit",
+});
+
+const hourFmt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TZ,
+  hour: "2-digit",
+  hour12: false,
+});
+
 function fmtDate(iso?: string | null) {
   if (!iso) return "—";
-
   const date = new Date(iso);
-
   if (Number.isNaN(date.getTime())) return "—";
-
   return dateFmt.format(date);
 }
 
 function fmtTime(iso?: string | null) {
   if (!iso) return "—";
-
   const date = new Date(iso);
-
   if (Number.isNaN(date.getTime())) return "—";
-
   return timeFmt.format(date);
 }
 
 function fmtDateTime(iso?: string | null) {
   if (!iso) return "—";
-
   const date = new Date(iso);
-
   if (Number.isNaN(date.getTime())) return "—";
-
   return dateTimeFmt.format(date);
 }
 
@@ -118,7 +127,6 @@ function toNumber(value: any, fallback = 0) {
   if (typeof value === "string") {
     const cleaned = value.replace("%", "").replace(",", ".").trim();
     const parsed = Number(cleaned);
-
     if (Number.isFinite(parsed)) return parsed;
   }
 
@@ -146,6 +154,194 @@ function getColorName(color?: string | null) {
   return "indefinido";
 }
 
+function getMinuteFromIso(iso?: string | null) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const minute = Number(minuteFmt.format(date));
+  return Number.isFinite(minute) ? minute : null;
+}
+
+function getHourFromIso(iso?: string | null) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const hour = Number(hourFmt.format(date));
+  return Number.isFinite(hour) ? hour : null;
+}
+
+function getQuadrantFromMinute(minute?: number | null) {
+  if (minute === null || minute === undefined) return "—";
+  if (minute <= 14) return "Q1";
+  if (minute <= 29) return "Q2";
+  if (minute <= 44) return "Q3";
+  return "Q4";
+}
+
+function firstPositiveNumber(...values: any[]) {
+  for (const value of values) {
+    const parsed = toNumber(value, 0);
+    if (parsed > 0) return parsed;
+  }
+
+  return 0;
+}
+
+function getChipColor(color: string) {
+  if (color === "white") {
+    return "bg-white text-black border-2 border-yellow-300 shadow-[0_0_18px_rgba(255,255,255,0.75)]";
+  }
+
+  if (color === "red") {
+    return "bg-gradient-to-br from-red-500 to-red-800 text-white border border-red-300/20 shadow-[0_0_10px_rgba(239,68,68,0.25)]";
+  }
+
+  return "bg-gradient-to-br from-[#2c2c30] to-[#050505] border border-white/15 text-white shadow-[0_0_10px_rgba(255,255,255,0.08)]";
+}
+
+function getSemaphoreLabel(score: number) {
+  if (score >= 75) return "FORTE PARA BRANCO";
+  if (score >= 55) return "ATENÇÃO PARA BRANCO";
+  return "FRACO PARA BRANCO";
+}
+
+function getSemaphoreEmoji(score: number) {
+  if (score >= 75) return "🟢";
+  if (score >= 55) return "🟡";
+  return "🔴";
+}
+
+function getSemaphoreClass(score: number) {
+  if (score >= 75) {
+    return "border-green-400/40 bg-green-500/15 text-green-300 shadow-[0_0_35px_rgba(34,197,94,0.24)]";
+  }
+
+  if (score >= 55) {
+    return "border-yellow-400/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.22)]";
+  }
+
+  return "border-red-400/40 bg-red-500/15 text-red-300 shadow-[0_0_35px_rgba(239,68,68,0.20)]";
+}
+
+function getMarketTemperature(score: number) {
+  if (score >= 75) return "Mercado aquecido para branco";
+  if (score >= 55) return "Mercado em zona de atenção";
+  return "Mercado frio para branco";
+}
+
+function getWhite3Label(strength: number) {
+  if (strength >= 85) return "💎 Faixa estatística muito alta";
+  if (strength >= 65) return "🟢 Faixa estatística alta";
+  if (strength >= 40) return "🟡 Faixa estatística intermediária";
+  return "🔴 Faixa estatística baixa";
+}
+
+function getWhite3Color(strength: number) {
+  if (strength >= 85) {
+    return "bg-blue-500 text-white shadow-[0_0_15px_rgba(59,130,246,0.5)]";
+  }
+
+  if (strength >= 65) {
+    return "bg-green-500 text-white shadow-[0_0_15px_rgba(34,197,94,0.5)]";
+  }
+
+  if (strength >= 40) {
+    return "bg-yellow-500 text-black shadow-[0_0_15px_rgba(234,179,8,0.5)]";
+  }
+
+  return "bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.5)]";
+}
+
+function moduleStrengthColor(strength: number) {
+  if (strength >= 85) return "text-blue-400";
+  if (strength >= 65) return "text-green-400";
+  if (strength >= 50) return "text-yellow-400";
+  return "text-muted-foreground";
+}
+
+function getListStatusFromDistance(distance: number) {
+  if (distance < 0) return "passou";
+  if (distance <= 1) return "ativo agora";
+  if (distance <= 5) return "próximo";
+  return "aguardando";
+}
+
+function getListStatusClass(status: string) {
+  if (status === "ativo agora") {
+    return "border-green-500/35 bg-green-500/15 text-green-300";
+  }
+
+  if (status === "próximo") {
+    return "border-yellow-500/35 bg-yellow-500/15 text-yellow-300";
+  }
+
+  if (status === "passou") {
+    return "border-white/10 bg-white/[0.035] text-muted-foreground";
+  }
+
+  return "border-blue-500/25 bg-blue-500/10 text-blue-300";
+}
+
+function normalizeWhiteCalcMinute(total: number) {
+  if (!Number.isFinite(total)) {
+    return {
+      minute: 0,
+      formula: "sem cálculo",
+    };
+  }
+
+  if (total > 100) {
+    const raw = total - 120;
+    const minute = ((raw % 60) + 60) % 60;
+
+    return {
+      minute,
+      formula: `${total} - 120 = ${raw < 0 ? `${raw} → ${minute}` : raw}`,
+    };
+  }
+
+  if (total >= 60) {
+    const minute = total - 60;
+
+    return {
+      minute,
+      formula: `${total} - 60 = ${minute}`,
+    };
+  }
+
+  return {
+    minute: total,
+    formula: `${total}`,
+  };
+}
+
+function getCalculatorStatus(inMentorList: boolean, hasPuller: boolean) {
+  if (inMentorList && hasPuller) {
+    return {
+      label: "FORTE PARA BRANCO",
+      emoji: "🟢",
+      accent: "green" as const,
+      className: "border-green-500/35 bg-green-500/15 text-green-300",
+    };
+  }
+
+  if (inMentorList) {
+    return {
+      label: "ATENÇÃO PARA BRANCO",
+      emoji: "🟡",
+      accent: "gold" as const,
+      className: "border-yellow-500/35 bg-yellow-500/15 text-yellow-300",
+    };
+  }
+
+  return {
+    label: "SÓ OBSERVA",
+    emoji: "🔴",
+    accent: "red" as const,
+    className: "border-red-500/35 bg-red-500/15 text-red-300",
+  };
+}
+
 function DistributionChart({
   data,
   label,
@@ -157,44 +353,42 @@ function DistributionChart({
 }) {
   if (!data || data.length === 0) {
     return (
-      <div className="h-[80px] flex items-center justify-center text-muted-foreground text-xs">
+      <div className="h-[110px] flex items-center justify-center text-muted-foreground text-xs">
         Sem dados
       </div>
     );
   }
 
-  const maxSpins = Math.max(...data.map((d) => d.totalSpins), 1);
+  const maxSpins = Math.max(...data.map((d) => toNumber(d.totalSpins, 0)), 1);
 
   return (
-    <div className="flex flex-col gap-1 w-full">
-      <div className="text-[10px] font-mono text-muted-foreground flex justify-between">
+    <div className="flex flex-col gap-2 w-full">
+      <div className="text-[10px] font-mono text-muted-foreground flex justify-between uppercase tracking-widest">
         <span>{label}</span>
       </div>
 
-      <div className="h-[120px] flex items-end gap-[1px] md:gap-[2px] w-full">
+      <div className="h-[145px] flex items-end gap-[1px] md:gap-[2px] w-full">
         {Array.from({ length: maxBuckets }).map((_, i) => {
-          const bucket = data.find((d) => d.bucket === i);
-          const heightPct = bucket ? (bucket.totalSpins / maxSpins) * 100 : 0;
+          const bucket = data.find((d) => Number(d.bucket) === i);
+          const totalSpins = toNumber(bucket?.totalSpins, 0);
+          const whiteCount = toNumber(bucket?.whiteCount, 0);
+          const heightPct = totalSpins ? (totalSpins / maxSpins) * 100 : 0;
           const whiteHeightPct =
-            bucket && bucket.totalSpins > 0
-              ? (bucket.whiteCount / bucket.totalSpins) * 100
-              : 0;
+            totalSpins > 0 ? (whiteCount / totalSpins) * 100 : 0;
 
           return (
             <div
               key={i}
-              className="relative flex-1 bg-border/30 rounded-t-sm group"
-              title={`Faixa ${i}: ${bucket?.totalSpins || 0} giros, ${
-                bucket?.whiteCount || 0
-              } brancos`}
+              className="relative flex-1 bg-white/5 rounded-t-sm group overflow-hidden"
+              title={`Faixa ${i}: ${totalSpins} giros, ${whiteCount} brancos`}
             >
               {bucket && (
                 <div
-                  className="absolute bottom-0 w-full bg-secondary transition-all"
+                  className="absolute bottom-0 w-full bg-yellow-500/25 transition-all"
                   style={{ height: `${heightPct}%` }}
                 >
                   <div
-                    className="absolute bottom-0 w-full bg-primary"
+                    className="absolute bottom-0 w-full bg-yellow-300 shadow-[0_0_12px_rgba(234,179,8,0.45)]"
                     style={{ height: `${whiteHeightPct}%` }}
                   />
                 </div>
@@ -215,20 +409,13 @@ function DistributionChart({
   );
 }
 
-function moduleStrengthColor(strength: number) {
-  if (strength >= 85) return "text-blue-400";
-  if (strength >= 65) return "text-green-400";
-  if (strength >= 50) return "text-yellow-400";
-  return "text-muted-foreground";
-}
-
 function ModuleCard({ mod }: { mod: B35Module }) {
   const [open, setOpen] = useState(false);
   const details = (mod.details ?? {}) as Record<string, unknown>;
   const detailEntries = Object.entries(details);
 
   const borderClass = !mod.active
-    ? "border-border"
+    ? "border-white/10"
     : mod.strength >= 85
       ? "border-blue-500/60"
       : mod.strength >= 65
@@ -236,11 +423,13 @@ function ModuleCard({ mod }: { mod: B35Module }) {
         : "border-yellow-500/60";
 
   return (
-    <Card className={`bg-card ${borderClass} shadow-sm transition-colors`}>
+    <Card
+      className={`bg-[#080808]/90 ${borderClass} rounded-2xl shadow-[0_0_25px_rgba(0,0,0,0.25)] transition-colors`}
+    >
       <CardContent className="p-4 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono font-black text-sm bg-secondary text-foreground rounded px-1.5 py-0.5 shrink-0">
+            <span className="font-mono font-black text-sm bg-yellow-500/10 text-yellow-300 border border-yellow-500/20 rounded px-1.5 py-0.5 shrink-0">
               {mod.id}
             </span>
             <span className="font-bold text-xs leading-tight truncate">
@@ -268,7 +457,7 @@ function ModuleCard({ mod }: { mod: B35Module }) {
 
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-            <span>Força</span>
+            <span>Índice</span>
             <span className={`font-black ${moduleStrengthColor(mod.strength)}`}>
               {mod.strength}/100
             </span>
@@ -311,9 +500,61 @@ function ModuleCard({ mod }: { mod: B35Module }) {
   );
 }
 
+function PremiumMiniCard({
+  label,
+  value,
+  detail,
+  accent = "default",
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  accent?: "default" | "gold" | "green" | "red" | "blue" | "white";
+}) {
+  const accentClass =
+    accent === "gold"
+      ? "border-yellow-500/30 bg-yellow-500/10"
+      : accent === "green"
+        ? "border-green-500/30 bg-green-500/10"
+        : accent === "red"
+          ? "border-red-500/30 bg-red-500/10"
+          : accent === "blue"
+            ? "border-blue-500/30 bg-blue-500/10"
+            : accent === "white"
+              ? "border-white/25 bg-white/10"
+              : "border-white/10 bg-white/[0.035]";
+
+  return (
+    <div
+      className={`rounded-2xl border ${accentClass} px-4 py-3 shadow-[0_0_25px_rgba(0,0,0,0.22)]`}
+    >
+      <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
+        {label}
+      </div>
+      <div className="mt-1 text-xl font-black font-mono text-foreground">
+        {value}
+      </div>
+      {detail && (
+        <div className="mt-1 text-[10px] text-muted-foreground leading-snug">
+          {detail}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Home() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"panel" | "b35">("panel");
+  const [tab, setTab] = useState<
+    | "panel"
+    | "list"
+    | "calculator"
+    | "mentor"
+    | "brain"
+    | "history"
+    | "audit"
+    | "b35"
+  >("panel");
   const [importJson, setImportJson] = useState("");
 
   const { data: status, isLoading: loadingStatus } = useGetVipStatus({
@@ -331,11 +572,25 @@ export default function Home() {
   });
 
   const { data: spins } = useListVipSpins(
-    { limit: 120 },
+    { limit: LIVE_HISTORY_LIMIT },
     {
       query: {
-        queryKey: getListVipSpinsQueryKey({ limit: 120 }),
+        queryKey: getListVipSpinsQueryKey({ limit: LIVE_HISTORY_LIMIT }),
         refetchInterval: REFETCH_INTERVAL,
+      },
+    },
+  );
+
+  const { data: historySpins, isFetching: loadingHistory } = useListVipSpins(
+    { limit: FULL_HISTORY_LIMIT },
+    {
+      query: {
+        enabled: tab === "history" || tab === "brain" || tab === "list",
+        queryKey: getListVipSpinsQueryKey({ limit: FULL_HISTORY_LIMIT }),
+        refetchInterval:
+          tab === "history" || tab === "brain" || tab === "list"
+            ? REFETCH_INTERVAL * 4
+            : false,
       },
     },
   );
@@ -446,16 +701,61 @@ export default function Home() {
 
   const statusAny = status as any;
   const engineAny = engine as any;
+  const statsAny = stats as any;
+
+  const currentNow = new Date().toISOString();
+  const currentMinute = getMinuteFromIso(currentNow);
+  const currentHour = getHourFromIso(currentNow);
+  const currentQuadrant = getQuadrantFromMinute(currentMinute);
+  const nextHour =
+    currentHour === null || currentHour === undefined
+      ? null
+      : (currentHour + 1) % 24;
 
   const white3House = statusAny?.white3House ?? engineAny?.white3House ?? {};
 
+  const totalSpins = toNumber(status?.totalSpins ?? statsAny?.totalSpins, 0);
+  const whiteCount = toNumber(status?.whiteCount ?? statsAny?.whiteCount, 0);
+
+  const overallWhitePercent =
+    toNumber(statsAny?.overallWhitePercent, 0) ||
+    (totalSpins > 0 ? (whiteCount / totalSpins) * 100 : 0);
+
+  const currentAbsence = toNumber(statsAny?.currentAbsence, 0);
+  const averageGap = toNumber(statsAny?.averageGap, 14);
+  const maxGap = toNumber(statsAny?.maxGap ?? statsAny?.maxAbsence, 0);
+
+  const absenceRatio = averageGap > 0 ? currentAbsence / averageGap : 0;
+  const absenceScore = clampStrength(30 + absenceRatio * 35);
+
+  const frequencyScore =
+    overallWhitePercent > 0
+      ? clampStrength(35 + (overallWhitePercent / (100 / 15)) * 30)
+      : totalSpins > 0
+        ? 35
+        : 0;
+
+  const moduleScore = clampStrength(
+    toNumber(summary?.averageStrength, 0) +
+      Math.min(12, toNumber(summary?.activeModules, 0) * 2),
+  );
+
   const white3Strength = clampStrength(
-    toNumber(
-      statusAny?.white3HouseStrength ??
-        engineAny?.white3HouseStrength ??
-        white3House?.strength ??
-        engineAny?.statisticalStrength ??
-        0,
+    firstPositiveNumber(
+      statusAny?.white3HouseStrength,
+      engineAny?.white3HouseStrength,
+      white3House?.strength,
+      engineAny?.statisticalStrength,
+      frequencyScore * 0.35 + absenceScore * 0.35 + moduleScore * 0.3,
+    ),
+  );
+
+  const panelScore = clampStrength(
+    firstPositiveNumber(
+      engineAny?.statisticalStrength,
+      statusAny?.statisticalStrength,
+      white3Strength,
+      frequencyScore * 0.25 + absenceScore * 0.35 + moduleScore * 0.25 + 10,
     ),
   );
 
@@ -463,61 +763,468 @@ export default function Home() {
   const white3Casa1 = white3House?.casa1 ?? white3House?.house1 ?? null;
   const white3Casa2 = white3House?.casa2 ?? white3House?.house2 ?? null;
 
-  const getSemaphoreColor = (level?: string) => {
-    switch (level) {
-      case "diamond":
-      case "premium":
-        return "bg-blue-500 text-white shadow-[0_0_15px_rgba(59,130,246,0.5)]";
-      case "green":
-        return "bg-green-500 text-white shadow-[0_0_15px_rgba(34,197,94,0.5)]";
-      case "yellow":
-        return "bg-yellow-500 text-black shadow-[0_0_15px_rgba(234,179,8,0.5)]";
-      case "red":
-        return "bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.5)]";
-      default:
-        return "bg-gray-800 text-muted-foreground border border-border";
-    }
+  const liveSpins = spins ?? [];
+
+  const historyRows =
+    historySpins && historySpins.length > 0 ? historySpins : liveSpins;
+
+  const historyUsingFallback =
+    (!historySpins || historySpins.length === 0) && liveSpins.length > 0;
+
+  const displayedHistoryTotal = Math.max(historyRows.length, totalSpins);
+
+  const displayedHistoryWhiteCount = Math.max(
+    historyRows.filter((spin) => spin.color === "white").length,
+    whiteCount,
+  );
+
+  const historyWhitePercent =
+    displayedHistoryTotal > 0
+      ? (displayedHistoryWhiteCount / displayedHistoryTotal) * 100
+      : 0;
+
+  const universalPullers = [8, 11, 2, 3];
+
+  const nowMs = Date.now();
+
+  const sortedLiveSpins = [...liveSpins].sort((a, b) => {
+    const timeA = new Date(a.createdAt).getTime();
+    const timeB = new Date(b.createdAt).getTime();
+
+    return timeA - timeB;
+  });
+
+  const recentWhiteSpins = sortedLiveSpins.filter((spin) => {
+    const time = new Date(spin.createdAt).getTime();
+
+    if (!Number.isFinite(time)) return false;
+
+    return spin.color === "white" && nowMs - time <= LIVE_PULLERS_WINDOW_MS;
+  });
+
+  const preWhitePullerRecords = recentWhiteSpins
+    .map((white) => {
+      const whiteIndex = sortedLiveSpins.findIndex(
+        (spin) => spin.id === white.id,
+      );
+
+      const previousSpin =
+        whiteIndex > 0 ? sortedLiveSpins[whiteIndex - 1] : null;
+
+      const previousNumber = Number(previousSpin?.number);
+
+      if (
+        !previousSpin ||
+        !Number.isFinite(previousNumber) ||
+        previousNumber === 0
+      ) {
+        return null;
+      }
+
+      return {
+        whiteId: white.id,
+        whiteAt: white.createdAt,
+        previousId: previousSpin.id,
+        previousAt: previousSpin.createdAt,
+        number: previousNumber,
+      };
+    })
+    .filter(Boolean) as Array<{
+    whiteId: number | string;
+    whiteAt: string;
+    previousId: number | string;
+    previousAt: string;
+    number: number;
+  }>;
+
+  const pullerCounts = preWhitePullerRecords.reduce<Record<number, number>>(
+    (acc, record) => {
+      acc[record.number] = (acc[record.number] ?? 0) + 1;
+
+      return acc;
+    },
+    {},
+  );
+
+  const relevantPullers = Object.entries(pullerCounts)
+    .map(([number, count]) => ({
+      number: Number(number),
+      count,
+    }))
+    .filter((item) => item.count >= 2)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const supporterPullers = Object.entries(pullerCounts)
+    .map(([number, count]) => ({
+      number: Number(number),
+      count,
+    }))
+    .filter((item) => item.count === 1)
+    .sort((a, b) => a.number - b.number)
+    .slice(0, 10);
+
+  const universalPullerDetails = universalPullers.map((number) => {
+    const count = pullerCounts[number] ?? 0;
+
+    return {
+      number,
+      count,
+      label:
+        count >= 2
+          ? "relevante"
+          : count === 1
+            ? "apoio/contexto"
+            : "aguardando contexto",
+    };
+  });
+
+  const currentHourBucket = statsAny?.byHour?.find(
+    (item: any) => Number(item.bucket) === currentHour,
+  );
+
+  const nextHourBucket = statsAny?.byHour?.find(
+    (item: any) => Number(item.bucket) === nextHour,
+  );
+
+  const currentMinuteBucket = statsAny?.byMinute?.find(
+    (item: any) => Number(item.bucket) === currentMinute,
+  );
+
+  const currentHourWhitePercent = toNumber(
+    currentHourBucket?.whitePercent,
+    currentHourBucket?.totalSpins > 0
+      ? (currentHourBucket.whiteCount / currentHourBucket.totalSpins) * 100
+      : 0,
+  );
+
+  const nextHourWhitePercent = toNumber(
+    nextHourBucket?.whitePercent,
+    nextHourBucket?.totalSpins > 0
+      ? (nextHourBucket.whiteCount / nextHourBucket.totalSpins) * 100
+      : 0,
+  );
+
+  const currentMinuteWhitePercent = toNumber(
+    currentMinuteBucket?.whitePercent,
+    currentMinuteBucket?.totalSpins > 0
+      ? (currentMinuteBucket.whiteCount / currentMinuteBucket.totalSpins) * 100
+      : 0,
+  );
+
+  const hourTemperature =
+    currentHourWhitePercent >= overallWhitePercent + 1
+      ? "horário quente"
+      : currentHourWhitePercent > 0 &&
+          currentHourWhitePercent <= Math.max(1, overallWhitePercent - 1)
+        ? "horário frio"
+        : "horário neutro";
+
+  const minuteTemperature =
+    currentMinuteWhitePercent >= overallWhitePercent + 1
+      ? "minuto quente"
+      : currentMinuteWhitePercent > 0 &&
+          currentMinuteWhitePercent <= Math.max(1, overallWhitePercent - 1)
+        ? "minuto frio"
+        : "minuto neutro";
+
+  const nextHourProgression =
+    nextHourWhitePercent > currentHourWhitePercent + 0.4
+      ? "aquecendo para o próximo horário"
+      : nextHourWhitePercent + 0.4 < currentHourWhitePercent
+        ? "esfriando no próximo horário"
+        : "progressão neutra";
+
+  const minuteBuckets = (statsAny?.byMinute ?? []) as any[];
+
+  const listMinutes = minuteBuckets
+    .map((item) => {
+      const minute = Number(item.bucket);
+      const total = toNumber(item.totalSpins, 0);
+      const whites = toNumber(item.whiteCount, 0);
+      const whitePercent =
+        toNumber(item.whitePercent, 0) ||
+        (total > 0 ? (whites / total) * 100 : 0);
+
+      const currentMinuteSafe = currentMinute ?? 0;
+      const distance =
+        minute >= currentMinuteSafe
+          ? minute - currentMinuteSafe
+          : 60 - currentMinuteSafe + minute;
+
+      const projectedHour =
+        currentHour === null || currentHour === undefined
+          ? null
+          : minute >= currentMinuteSafe
+            ? currentHour
+            : (currentHour + 1) % 24;
+
+      const historicalStrength = clampStrength(
+        whitePercent > 0
+          ? 35 + (whitePercent / Math.max(overallWhitePercent || 1, 1)) * 28
+          : whites > 0
+            ? 45
+            : 20,
+      );
+
+      const liveBoost = clampStrength(
+        panelScore * 0.45 +
+          absenceScore * 0.25 +
+          Math.min(20, relevantPullers.length * 5),
+      );
+
+      const finalStrength = clampStrength(
+        historicalStrength * 0.58 + liveBoost * 0.42,
+      );
+
+      return {
+        minute,
+        projectedHour,
+        distance,
+        total,
+        whites,
+        whitePercent,
+        historicalStrength,
+        finalStrength,
+        status: getListStatusFromDistance(distance),
+      };
+    })
+    .filter((item) => Number.isFinite(item.minute))
+    .sort((a, b) => {
+      const statusWeight = (status: string) => {
+        if (status === "ativo agora") return 0;
+        if (status === "próximo") return 1;
+        if (status === "aguardando") return 2;
+        return 3;
+      };
+
+      const statusDiff = statusWeight(a.status) - statusWeight(b.status);
+
+      if (statusDiff !== 0) return statusDiff;
+
+      if (a.distance !== b.distance) return a.distance - b.distance;
+
+      return b.finalStrength - a.finalStrength;
+    })
+    .slice(0, 12);
+
+  const activeListItem =
+    listMinutes.find((item) => item.status === "ativo agora") ??
+    listMinutes.find((item) => item.status === "próximo") ??
+    null;
+
+  const activeListStrength = activeListItem?.finalStrength ?? 0;
+
+  const listDecisionScore = clampStrength(
+    panelScore * 0.55 + activeListStrength * 0.45,
+  );
+
+  const listDecisionLabel = getSemaphoreLabel(listDecisionScore);
+
+  const mentorListMinutes = new Set(listMinutes.map((item) => item.minute));
+  const hasActivePreWhitePuller = relevantPullers.length > 0;
+
+  const calculatorWhiteGroups = recentWhiteSpins
+    .slice(-8)
+    .flatMap((_, startIndex, source) => {
+      const groups: Array<typeof source> = [];
+
+      [2, 3, 4].forEach((size) => {
+        const group = source.slice(startIndex, startIndex + size);
+
+        if (group.length !== size) return;
+
+        const firstTime = new Date(group[0]?.createdAt ?? "").getTime();
+        const lastTime = new Date(
+          group[group.length - 1]?.createdAt ?? "",
+        ).getTime();
+
+        if (!Number.isFinite(firstTime) || !Number.isFinite(lastTime)) return;
+
+        const spanMinutes = Math.round((lastTime - firstTime) / 60000);
+
+        if (spanMinutes <= 15) {
+          groups.push(group);
+        }
+      });
+
+      return groups;
+    })
+    .slice(-8);
+
+  const calculatorGroupRows = calculatorWhiteGroups
+    .map((group, index) => {
+      const minutes = group
+        .map((spin) => getMinuteFromIso(spin.createdAt))
+        .filter((minute): minute is number => minute !== null);
+
+      const firstTime = new Date(group[0]?.createdAt ?? "").getTime();
+      const lastTime = new Date(
+        group[group.length - 1]?.createdAt ?? "",
+      ).getTime();
+      const spanMinutes =
+        Number.isFinite(firstTime) && Number.isFinite(lastTime)
+          ? Math.round((lastTime - firstTime) / 60000)
+          : 0;
+
+      const sum = minutes.reduce((acc, minute) => acc + minute, 0);
+      const normalized = normalizeWhiteCalcMinute(sum);
+      const inMentorList = mentorListMinutes.has(normalized.minute);
+      const status = getCalculatorStatus(inMentorList, hasActivePreWhitePuller);
+
+      return {
+        id: `grupo-${index}-${minutes.join("-")}`,
+        type: "Grupo de brancos",
+        title: `Brancos dentro de ${spanMinutes} min`,
+        source: group.map((spin) => fmtTime(spin.createdAt)).join(" • "),
+        calculation: `${minutes.join(" + ")} = ${sum}`,
+        normalization: normalized.formula,
+        targetMinute: normalized.minute,
+        inMentorList,
+        hasPuller: hasActivePreWhitePuller,
+        status,
+      };
+    })
+    .filter((row) => Number.isFinite(row.targetMinute));
+
+  const calculatorConfirmedRows = sortedLiveSpins
+    .map((spin, index) => {
+      const isWhite = spin.color === "white" || Number(spin.number) === 0;
+
+      if (!isWhite) return null;
+
+      const previousSpin = index > 0 ? sortedLiveSpins[index - 1] : null;
+      const nextSpin =
+        index < sortedLiveSpins.length - 1 ? sortedLiveSpins[index + 1] : null;
+
+      const previousNumber = Number(previousSpin?.number);
+      const nextNumber = Number(nextSpin?.number);
+      const whiteMinute = getMinuteFromIso(spin.createdAt);
+
+      if (
+        !previousSpin ||
+        !nextSpin ||
+        whiteMinute === null ||
+        !Number.isFinite(previousNumber) ||
+        !Number.isFinite(nextNumber)
+      ) {
+        return null;
+      }
+
+      const sum = previousNumber + whiteMinute + nextNumber;
+      const normalized = normalizeWhiteCalcMinute(sum);
+      const inMentorList = mentorListMinutes.has(normalized.minute);
+      const status = getCalculatorStatus(inMentorList, hasActivePreWhitePuller);
+
+      return {
+        id: `confirmado-${spin.id}`,
+        type: "Branco confirmado",
+        title: `${previousNumber} + minuto ${whiteMinute} + ${nextNumber}`,
+        source: `${previousNumber} antes • 0 em ${fmtTime(
+          spin.createdAt,
+        )} • ${nextNumber} depois`,
+        calculation: `${previousNumber} + ${whiteMinute} + ${nextNumber} = ${sum}`,
+        normalization: normalized.formula,
+        targetMinute: normalized.minute,
+        inMentorList,
+        hasPuller: hasActivePreWhitePuller,
+        status,
+      };
+    })
+    .filter(Boolean)
+    .slice(-8) as Array<{
+    id: string;
+    type: string;
+    title: string;
+    source: string;
+    calculation: string;
+    normalization: string;
+    targetMinute: number;
+    inMentorList: boolean;
+    hasPuller: boolean;
+    status: {
+      label: string;
+      emoji: string;
+      accent: "default" | "gold" | "green" | "red" | "blue" | "white";
+      className: string;
+    };
+  }>;
+
+  const whiteCalculatorRows = [
+    ...calculatorGroupRows,
+    ...calculatorConfirmedRows,
+  ]
+    .sort((a, b) => {
+      const strength = (row: any) => {
+        if (row.inMentorList && row.hasPuller) return 0;
+        if (row.inMentorList) return 1;
+        return 2;
+      };
+
+      const diff = strength(a) - strength(b);
+
+      if (diff !== 0) return diff;
+
+      return a.targetMinute - b.targetMinute;
+    })
+    .slice(0, 12);
+
+  const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
+
+  const currentGreenValidation = {
+    active: panelScore >= 75,
+    score: panelScore,
+    startedAt: fmtDateTime(currentNow),
+    window: `até ${GREEN_VALIDATION_HOUSES} casas`,
+    status:
+      panelScore >= 75
+        ? "verde ativo — aguardando validação"
+        : "sem verde ativo no momento",
+    reasons: [
+      getSemaphoreLabel(panelScore),
+      `Ausência: ${currentAbsence} giros`,
+      `Quadrante: ${currentQuadrant}`,
+      `Lista ativa: ${
+        activeListItem
+          ? `${String(activeListItem.projectedHour).padStart(2, "0")}:${String(
+              activeListItem.minute,
+            ).padStart(2, "0")}`
+          : "sem faixa ativa"
+      }`,
+      `Puxadores pré-branco 3h: ${
+        relevantPullers.length > 0
+          ? relevantPullers
+              .map((item) => `${item.number} (${item.count}x)`)
+              .join(", ")
+          : "sem puxador relevante"
+      }`,
+    ],
   };
 
-  const getWhite3Label = (strength: number) => {
-    if (strength >= 85) return "💎 Pico estatístico até 3 casas";
-    if (strength >= 65) return "🟢 Forte até 3 casas";
-    if (strength >= 40) return "🟡 Observando até 3 casas";
-    return "🔴 Fraco até 3 casas";
-  };
-
-  const getWhite3Color = (strength: number) => {
-    if (strength >= 85) {
-      return "bg-blue-500 text-white shadow-[0_0_15px_rgba(59,130,246,0.5)]";
-    }
-
-    if (strength >= 65) {
-      return "bg-green-500 text-white shadow-[0_0_15px_rgba(34,197,94,0.5)]";
-    }
-
-    if (strength >= 40) {
-      return "bg-yellow-500 text-black shadow-[0_0_15px_rgba(234,179,8,0.5)]";
-    }
-
-    return "bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.5)]";
-  };
-
-  const getChipColor = (color: string) => {
-    if (color === "white") {
-      return "bg-primary text-primary-foreground border-2 border-primary-foreground/20 shadow-[0_0_8px_rgba(255,255,255,0.4)]";
-    }
-
-    if (color === "red") {
-      return "bg-destructive text-destructive-foreground";
-    }
-
-    return "bg-[#111111] border border-white/10 text-white";
-  };
+  const analysisReasons = [
+    currentAbsence > averageGap
+      ? `Ausência acima da média: ${currentAbsence} giros contra média ${averageGap.toFixed(
+          1,
+        )}`
+      : `Ausência ainda controlada: ${currentAbsence} giros contra média ${averageGap.toFixed(
+          1,
+        )}`,
+    relevantPullers.length > 0
+      ? `Puxadores pré-branco 3h: ${relevantPullers
+          .slice(0, 4)
+          .map((item) => `${item.number} (${item.count}x)`)
+          .join(", ")}`
+      : "Nenhuma pedra antecedeu o branco 2x ou mais nas últimas 3h",
+    `Hora atual ${currentHour ?? "—"}h em leitura: ${hourTemperature}`,
+    `Próxima hora ${nextHour ?? "—"}h: ${nextHourProgression}`,
+    `Minuto atual ${currentMinute ?? "—"} em leitura: ${minuteTemperature}`,
+    `Quadrante atual: ${currentQuadrant}`,
+  ];
 
   if (loadingStatus && !status) {
     return (
-      <div className="min-h-screen bg-background text-foreground p-8 flex flex-col gap-6">
-        <Skeleton className="h-16 w-full bg-card" />
+      <div className="min-h-screen bg-[#030303] text-foreground p-8 flex flex-col gap-6">
+        <Skeleton className="h-20 w-full bg-card" />
 
         <div className="grid grid-cols-12 gap-6">
           <Skeleton className="h-[400px] col-span-8 bg-card" />
@@ -528,649 +1235,1782 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground p-4 md:p-6 font-sans antialiased overflow-x-hidden">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 border-b border-border/50 pb-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight flex items-center gap-3 uppercase font-mono">
-            <Activity className="text-primary h-6 w-6" />
-            B35AL VIP ANALYTICS
-            <span className="text-muted-foreground font-light ml-2 text-lg">
-              — Double VIP Betou
-            </span>
-          </h1>
-
-          <p className="text-xs text-muted-foreground mt-1">
-            Painel estatístico ao vivo focado no branco do Double VIP Betou.
-          </p>
-
-          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-2 font-mono">
-            STATUS:
-            <span className="flex items-center gap-1.5 font-bold">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  status?.connected
-                    ? "bg-green-500 animate-pulse shadow-[0_0_5px_#22c55e]"
-                    : "bg-red-500"
-                }`}
-              />
-              {status?.connected
-                ? "CONECTADO"
-                : status?.connecting
-                  ? "CONECTANDO..."
-                  : "DESCONECTADO"}
-            </span>
-            <span className="mx-2 text-border">/</span>
-            TOTAL DE GIROS:
-            <span className="text-foreground font-bold">
-              {fmtNumber(status?.totalSpins)}
-            </span>
-            <span className="mx-2 text-border">/</span>
-            TOTAL DE BRANCOS:
-            <span className="text-foreground font-bold">
-              {fmtNumber(status?.whiteCount)}
-            </span>
-            {status?.lastEventAt && (
-              <>
-                <span className="mx-2 text-border">/</span>
-                ÚLTIMO EVENTO:
-                <span className="text-foreground font-bold">
-                  {fmtTime(status.lastEventAt)}
-                </span>
-              </>
-            )}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {status?.connected ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDisconnect}
-              disabled={disconnectStream.isPending}
-              className="font-mono text-xs font-bold"
-            >
-              <Square className="h-3.5 w-3.5 mr-2" /> DESCONECTAR
-            </Button>
-          ) : (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleConnect}
-              disabled={connectStream.isPending}
-              className="font-mono text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              <Play className="h-3.5 w-3.5 mr-2" /> CONECTAR
-            </Button>
-          )}
-
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 bg-card border-border"
-              >
-                <Terminal className="h-4 w-4 text-muted-foreground" />
-              </Button>
-            </DialogTrigger>
-
-            <DialogContent className="sm:max-w-[700px] bg-card border-border shadow-2xl">
-              <DialogHeader>
-                <DialogTitle className="font-mono uppercase tracking-wider text-sm">
-                  Terminal do Sistema
-                </DialogTitle>
-              </DialogHeader>
-
-              <div className="grid gap-6 py-4">
-                <div className="flex gap-2 border-b border-border/50 pb-6">
-                  <Button
-                    variant="outline"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleExport}
-                    disabled={loadingExport}
-                  >
-                    {loadingExport ? (
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Download className="h-4 w-4 mr-2" />
-                    )}
-                    EXPORTAR JSON
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleDebug}
-                    disabled={loadingDebug}
-                  >
-                    {loadingDebug ? (
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Eye className="h-4 w-4 mr-2" />
-                    )}
-                    DIAGNÓSTICO
-                  </Button>
-
-                  <Button
-                    variant="destructive"
-                    className="flex-1 font-mono text-xs"
-                    onClick={handleClear}
-                    disabled={clearSpins.isPending}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" /> LIMPAR DADOS
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase">
-                    Importar JSON
-                  </h4>
-
-                  <Textarea
-                    value={importJson}
-                    onChange={(e) => setImportJson(e.target.value)}
-                    placeholder='[{"number": 0, "createdAt": "2026-07-03T17:46:26.231175+00:00"}]'
-                    className="font-mono text-xs h-32 bg-[#0a0a0a] border-border text-green-400"
-                  />
-
-                  <Button
-                    size="sm"
-                    onClick={handleImport}
-                    disabled={importSpins.isPending || !importJson}
-                    className="w-fit font-mono text-xs"
-                  >
-                    <Upload className="h-4 w-4 mr-2" /> EXECUTAR IMPORTAÇÃO
-                  </Button>
-                </div>
-
-                {debugStream && (
-                  <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
-                    <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
-                      Saída de Diagnóstico
-                      <span
-                        className={
-                          debugStream.ok ? "text-green-500" : "text-red-500"
-                        }
-                      >
-                        {debugStream.ok ? "OK" : "ERRO"}
-                      </span>
-                    </h4>
-
-                    <div className="font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
-                      {JSON.stringify(debugStream, null, 2)}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </header>
-
-      <div className="flex items-center gap-1 mb-6 border-b border-border/50">
-        <button
-          onClick={() => setTab("panel")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors ${
-            tab === "panel"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <LayoutGrid className="h-4 w-4" /> Painel
-        </button>
-
-        <button
-          onClick={() => setTab("b35")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors ${
-            tab === "b35"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Boxes className="h-4 w-4" /> B0–B35
-        </button>
+    <div className="relative min-h-screen bg-[#030303] text-foreground p-4 md:p-6 font-sans antialiased overflow-x-hidden">
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-yellow-500/15 blur-3xl" />
+        <div className="absolute top-20 right-0 h-[28rem] w-[28rem] rounded-full bg-yellow-700/10 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(245,197,66,0.08),transparent_35%),linear-gradient(180deg,rgba(255,255,255,0.025),transparent_40%)]" />
       </div>
 
-      {tab === "panel" ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
-          <div className="xl:col-span-8 flex flex-col gap-4 lg:gap-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
-              <Card className="border-border bg-card lg:col-span-1 shadow-sm">
-                <CardContent className="p-5 flex flex-col justify-between h-full min-h-[140px]">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
-                      Força Estatística
-                    </p>
-                    <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
-                      Nível:
-                      <span className="text-foreground ml-1">
-                        {engine?.statisticalStrength ?? 0}
-                      </span>
+      <div className="relative z-10">
+        <header className="mb-5 rounded-[2rem] border border-yellow-500/30 bg-gradient-to-r from-[#030303] via-[#11100b] to-[#050505] p-4 shadow-[0_0_75px_rgba(234,179,8,0.16)] backdrop-blur overflow-hidden relative">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(234,179,8,0.18),transparent_34%),radial-gradient(circle_at_top_right,rgba(245,197,66,0.10),transparent_30%)]" />
+
+          <div className="relative z-10 flex flex-col gap-4">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-center gap-4">
+                <div className="relative h-16 w-16 shrink-0 rounded-2xl border border-yellow-500/50 bg-yellow-500/10 shadow-[0_0_35px_rgba(234,179,8,0.28)] flex items-center justify-center">
+                  <div className="absolute inset-1 rounded-xl border border-yellow-500/25" />
+
+                  <div className="relative text-center leading-none">
+                    <div className="text-lg">👑</div>
+                    <div className="mt-1 font-mono text-sm font-black text-yellow-400">
+                      B35
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h1 className="text-2xl md:text-3xl font-black tracking-tight uppercase font-mono bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                    B35AL VIP ANALYTICS
+                  </h1>
+
+                  <p className="text-sm md:text-base text-yellow-300 mt-1 font-semibold">
+                    Betou Double VIP — Painel Premium do Branco
+                  </p>
+
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono uppercase tracking-widest">
+                    Semáforo • Lista B35AL • Calculadora • Cérebro • Histórico
+                    300 • Horário de Brasília • Monitoramento 24h
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-yellow-300 shadow-[0_0_18px_rgba(234,179,8,0.18)]">
+                      Premium v4.4
+                    </span>
+
+                    <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-green-300">
+                      Betou VIP
+                    </span>
+
+                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-muted-foreground">
+                      Base 10K + fallback 300
+                    </span>
+
+                    <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-blue-300">
+                      Calculadora do Branco
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <PremiumMiniCard
+                  label="Horário de Brasília"
+                  value={fmtTime(currentNow)}
+                  detail={fmtDate(currentNow)}
+                  accent="blue"
+                />
+
+                <PremiumMiniCard
+                  label="Conexão 24h"
+                  value={
+                    status?.connected
+                      ? "CONECTADO"
+                      : status?.connecting
+                        ? "CONECTANDO"
+                        : "DESCONECTADO"
+                  }
+                  detail={
+                    status?.connected
+                      ? "monitoramento ativo"
+                      : "aguardando conexão"
+                  }
+                  accent={status?.connected ? "green" : "red"}
+                />
+
+                <PremiumMiniCard
+                  label="Total de giros"
+                  value={fmtNumber(status?.totalSpins)}
+                  detail="armazenados"
+                  accent="gold"
+                />
+
+                <PremiumMiniCard
+                  label="Total de brancos"
+                  value={fmtNumber(status?.whiteCount)}
+                  detail={`freq. ${fmtPercent(overallWhitePercent)}`}
+                  accent="white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-t border-white/10 pt-4">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-muted-foreground">
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                  Fonte: Betou / Double VIP
+                </span>
+
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                  Fuso: Horário de Brasília
+                </span>
+
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                  Atualização: {REFETCH_INTERVAL / 1000}s
+                </span>
+
+                <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-yellow-300">
+                  Ao vivo: {LIVE_HISTORY_LIMIT} giros
+                </span>
+
+                <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-green-300">
+                  Verde: valida até +{GREEN_VALIDATION_HOUSES} casas
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {status?.connected ? (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleDisconnect}
+                    disabled={disconnectStream.isPending}
+                    className="h-10 rounded-xl font-mono text-xs font-black shadow-[0_0_22px_rgba(239,68,68,0.25)]"
+                  >
+                    <Square className="h-3.5 w-3.5 mr-2" /> DESCONECTAR
+                  </Button>
+                ) : (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={handleConnect}
+                    disabled={connectStream.isPending}
+                    className="h-10 rounded-xl font-mono text-xs font-black bg-green-600 text-white hover:bg-green-500 shadow-[0_0_22px_rgba(34,197,94,0.28)]"
+                  >
+                    <Play className="h-3.5 w-3.5 mr-2" /> CONECTAR
+                  </Button>
+                )}
+
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-10 rounded-xl bg-yellow-500/10 border-yellow-500/30 text-yellow-300 hover:bg-yellow-500/20 font-mono text-xs font-black"
+                    >
+                      <Terminal className="h-4 w-4 mr-2" />
+                      TERMINAL
+                    </Button>
+                  </DialogTrigger>
+
+                  <DialogContent className="sm:max-w-[700px] bg-card border-border shadow-2xl">
+                    <DialogHeader>
+                      <DialogTitle className="font-mono uppercase tracking-wider text-sm">
+                        Terminal do Sistema
+                      </DialogTitle>
+                    </DialogHeader>
+
+                    <div className="grid gap-6 py-4">
+                      <div className="flex gap-2 border-b border-border/50 pb-6">
+                        <Button
+                          variant="outline"
+                          className="flex-1 font-mono text-xs"
+                          onClick={handleExport}
+                          disabled={loadingExport}
+                        >
+                          {loadingExport ? (
+                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4 mr-2" />
+                          )}
+                          EXPORTAR JSON
+                        </Button>
+
+                        <Button
+                          variant="outline"
+                          className="flex-1 font-mono text-xs"
+                          onClick={handleDebug}
+                          disabled={loadingDebug}
+                        >
+                          {loadingDebug ? (
+                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Eye className="h-4 w-4 mr-2" />
+                          )}
+                          DIAGNÓSTICO
+                        </Button>
+
+                        <Button
+                          variant="destructive"
+                          className="flex-1 font-mono text-xs"
+                          onClick={handleClear}
+                          disabled={clearSpins.isPending}
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" /> LIMPAR DADOS
+                        </Button>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase">
+                          Importar JSON
+                        </h4>
+
+                        <Textarea
+                          value={importJson}
+                          onChange={(e) => setImportJson(e.target.value)}
+                          placeholder='[{"number": 0, "createdAt": "2026-07-03T17:46:26.231175+00:00"}]'
+                          className="font-mono text-xs h-32 bg-[#0a0a0a] border-border text-green-400"
+                        />
+
+                        <Button
+                          size="sm"
+                          onClick={handleImport}
+                          disabled={importSpins.isPending || !importJson}
+                          className="w-fit font-mono text-xs"
+                        >
+                          <Upload className="h-4 w-4 mr-2" /> EXECUTAR
+                          IMPORTAÇÃO
+                        </Button>
+                      </div>
+
+                      {debugStream && (
+                        <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
+                          <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
+                            Saída de Diagnóstico
+                            <span
+                              className={
+                                debugStream.ok
+                                  ? "text-green-500"
+                                  : "text-red-500"
+                              }
+                            >
+                              {debugStream.ok ? "OK" : "ERRO"}
+                            </span>
+                          </h4>
+
+                          <div className="font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
+                            {JSON.stringify(debugStream, null, 2)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <Card className="mb-5 overflow-hidden rounded-[2rem] border border-yellow-500/30 bg-gradient-to-br from-[#12100a] via-[#070707] to-[#030303] shadow-[0_0_65px_rgba(234,179,8,0.14)]">
+          <CardContent className="p-4 md:p-5">
+            <div className="grid grid-cols-1 xl:grid-cols-[1.1fr_0.9fr] gap-4">
+              <div
+                className={`rounded-3xl border p-5 ${getSemaphoreClass(
+                  panelScore,
+                )}`}
+              >
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                  <div>
+                    <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-muted-foreground">
+                      Semáforo do Branco
+                    </div>
+
+                    <h2 className="mt-2 text-3xl md:text-5xl font-black font-mono uppercase tracking-tight">
+                      {getSemaphoreEmoji(panelScore)}{" "}
+                      {getSemaphoreLabel(panelScore)}
+                    </h2>
+
+                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-2xl">
+                      {getMarketTemperature(panelScore)}. A leitura junta
+                      ausência, frequência, Lista B35AL, puxadores pré-branco
+                      das últimas 3h, quadrante, minuto atual e comportamento
+                      histórico.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-4">
+                  <div className="rounded-[2rem] border border-white/15 bg-black/35 p-5 text-center min-w-[170px]">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                      Índice B35AL
+                    </div>
+
+                    <div className="mt-1 text-5xl font-black font-mono text-white">
+                      {panelScore}
+                    </div>
+
+                    <div className="text-xs text-muted-foreground">/100</div>
+                  </div>
+                </div>
+
+                <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {analysisReasons.slice(0, 4).map((reason, index) => (
                     <div
-                      className={`h-12 w-12 rounded-full flex items-center justify-center shrink-0 ${getSemaphoreColor(
-                        engine?.level,
-                      )} transition-all duration-500`}
+                      key={`${reason}-${index}`}
+                      className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-[11px] text-muted-foreground"
                     >
-                      {engine?.level === "diamond" ||
-                      engine?.level === "premium" ? (
+                      <span className="text-yellow-300">●</span> {reason}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <PremiumMiniCard
+                  label="Ausência atual"
+                  value={fmtNumber(currentAbsence)}
+                  detail={`média ${averageGap.toFixed(1)} | máx. ${fmtNumber(
+                    maxGap,
+                  )}`}
+                  accent="gold"
+                />
+
+                <PremiumMiniCard
+                  label="Frequência branco"
+                  value={fmtPercent(overallWhitePercent)}
+                  detail={`${fmtNumber(whiteCount)} brancos`}
+                  accent="white"
+                />
+
+                <PremiumMiniCard
+                  label="Lista B35AL"
+                  value={activeListItem ? activeListItem.status : "aguardando"}
+                  detail={
+                    activeListItem
+                      ? `${String(activeListItem.projectedHour).padStart(
+                          2,
+                          "0",
+                        )}:${String(activeListItem.minute).padStart(2, "0")}`
+                      : "sem faixa ativa"
+                  }
+                  accent={activeListItem ? "gold" : "default"}
+                />
+
+                <PremiumMiniCard
+                  label="Puxadores 3h"
+                  value={fmtNumber(relevantPullers.length)}
+                  detail={`${supporterPullers.length} apoios/contextos`}
+                  accent="green"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex items-center gap-1 mb-6 border-b border-yellow-500/20 rounded-2xl bg-white/[0.025] px-2 pt-2 overflow-x-auto">
+          <button
+            onClick={() => setTab("panel")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "panel"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4" /> Painel
+          </button>
+
+          <button
+            onClick={() => setTab("list")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "list"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <ListChecks className="h-4 w-4" /> Lista B35AL
+          </button>
+
+          <button
+            onClick={() => setTab("calculator")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "calculator"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Calculator className="h-4 w-4" /> Calculadora do Branco
+          </button>
+
+          <button
+            onClick={() => setTab("mentor")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "mentor"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Activity className="h-4 w-4" /> Análise Mentor
+          </button>
+
+          <button
+            onClick={() => setTab("brain")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "brain"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Diamond className="h-4 w-4" /> Cérebro B35AL
+          </button>
+
+          <button
+            onClick={() => setTab("history")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "history"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Eye className="h-4 w-4" /> Histórico 10K
+          </button>
+
+          <button
+            onClick={() => setTab("audit")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "audit"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" /> Auditoria Verde
+          </button>
+
+          <button
+            onClick={() => setTab("b35")}
+            className={`flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap ${
+              tab === "b35"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Boxes className="h-4 w-4" /> Motor Estatístico
+          </button>
+        </div>
+
+        {tab === "panel" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <div className="xl:col-span-8 flex flex-col gap-4 lg:gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+                <Card className="border-yellow-500/30 bg-gradient-to-br from-[#11100b] via-card to-[#050505] lg:col-span-1 shadow-[0_0_28px_rgba(234,179,8,0.10)] rounded-3xl">
+                  <CardContent className="p-5 flex flex-col justify-between h-full min-h-[150px]">
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
+                        Índice Estatístico
+                      </p>
+                      <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
+                        B35AL
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div
+                        className={`h-14 w-14 rounded-full flex items-center justify-center shrink-0 ${getSemaphoreClass(
+                          panelScore,
+                        )} transition-all duration-500`}
+                      >
+                        {panelScore >= 75 ? (
+                          <Diamond className="h-6 w-6 fill-current" />
+                        ) : (
+                          <AlertTriangle className="h-6 w-6" />
+                        )}
+                      </div>
+
+                      <div className="overflow-hidden">
+                        <h2 className="text-3xl font-black font-mono leading-tight">
+                          {panelScore}
+                          <span className="text-sm text-muted-foreground">
+                            /100
+                          </span>
+                        </h2>
+                        <p className="text-xs text-muted-foreground line-clamp-2 leading-tight mt-1">
+                          {getSemaphoreLabel(panelScore)}
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <div className="grid grid-cols-2 gap-4 lg:col-span-2">
+                  <Card className="border-border bg-card shadow-sm rounded-3xl">
+                    <CardContent className="p-4 flex flex-col justify-center h-full">
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
+                        Frequência do Branco
+                      </p>
+                      <p className="text-3xl font-black font-mono text-yellow-300">
+                        {fmtPercent(overallWhitePercent)}
+                      </p>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-border bg-card shadow-sm relative overflow-hidden rounded-3xl">
+                    <div
+                      className={`absolute inset-0 bg-yellow-400/5 transition-opacity duration-1000 ${
+                        currentAbsence > averageGap
+                          ? "opacity-100"
+                          : "opacity-0"
+                      }`}
+                    />
+                    <CardContent className="p-4 flex flex-col justify-center h-full relative z-10">
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
+                        Ausência Atual
+                      </p>
+
+                      <div className="flex items-baseline gap-2">
+                        <p className="text-3xl font-black font-mono text-foreground">
+                          {currentAbsence}
+                        </p>
+                        <p className="text-xs font-mono text-muted-foreground">
+                          média: {averageGap.toFixed(1)}
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+
+              <Card className="border-yellow-500/20 bg-gradient-to-br from-[#0d0d0f] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(234,179,8,0.08)] rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
+                    <span>Histórico Ao Vivo — Últimos 300 Giros</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      número • hora • minuto
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+
+                <CardContent className="p-4">
+                  <div className="flex flex-wrap gap-x-[4px] gap-y-2 md:gap-x-1.5 md:gap-y-2 h-[285px] overflow-y-auto content-start items-start pr-2 custom-scrollbar">
+                    {liveSpins.map((spin, i) => {
+                      const minute = getMinuteFromIso(spin.createdAt);
+
+                      return (
+                        <div
+                          key={`${spin.id}-${i}`}
+                          className="flex flex-col items-center gap-1"
+                          title={`Giro #${spin.id} - ${getColorName(
+                            spin.color,
+                          )} - ${fmtDateTime(spin.createdAt)} - minuto ${
+                            minute ?? "—"
+                          }`}
+                        >
+                          <div
+                            className={`flex items-center justify-center h-8 w-8 md:h-9 md:w-9 rounded-[7px] font-mono text-xs md:text-sm font-black transition-all duration-300 ${getChipColor(
+                              spin.color,
+                            )} ${
+                              i === 0
+                                ? "ring-2 ring-yellow-400/80 ring-offset-2 ring-offset-background animate-pulse shadow-md z-10 scale-110 md:scale-100"
+                                : ""
+                            }`}
+                          >
+                            {spin.number}
+                          </div>
+
+                          <span className="text-[8px] leading-none font-mono text-muted-foreground">
+                            {fmtTime(spin.createdAt).slice(0, 5)}
+                          </span>
+
+                          <span className="text-[8px] leading-none font-mono text-yellow-300">
+                            m{minute ?? "—"}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {!liveSpins.length && (
+                      <p className="text-muted-foreground text-xs w-full text-center py-8 font-mono">
+                        AGUARDANDO DADOS...
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
+                <Card className="border-border bg-card shadow-sm rounded-3xl">
+                  <CardContent className="p-4 pt-5">
+                    <DistributionChart
+                      data={stats?.byHour}
+                      label="Comportamento por hora — Brasília"
+                      maxBuckets={24}
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border bg-card shadow-sm rounded-3xl">
+                  <CardContent className="p-4 pt-5">
+                    <DistributionChart
+                      data={stats?.byMinute}
+                      label="Comportamento por minuto — Brasília"
+                      maxBuckets={60}
+                    />
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+
+            <div className="xl:col-span-4 flex flex-col gap-4 lg:gap-6">
+              <Card className="border-border bg-card shadow-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+                    Branco em até 3 Casas
+                  </CardTitle>
+                </CardHeader>
+
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-4 mb-4">
+                    <div
+                      className={`h-12 w-12 rounded-full flex items-center justify-center shrink-0 ${getWhite3Color(
+                        white3Strength,
+                      )}`}
+                    >
+                      {white3Strength >= 85 ? (
                         <Diamond className="h-5 w-5 fill-white" />
                       ) : (
                         <AlertTriangle className="h-5 w-5" />
                       )}
                     </div>
 
-                    <div className="overflow-hidden">
-                      <h2 className="text-lg font-bold font-mono leading-tight">
-                        {engine?.statisticalStrength ?? 0}
+                    <div>
+                      <div className="text-2xl font-black font-mono">
+                        {white3Strength}
                         <span className="text-sm text-muted-foreground">
                           /100
                         </span>
-                      </h2>
-                      <p className="text-xs text-muted-foreground line-clamp-2 leading-tight mt-1">
-                        {engine?.label || "Aguardando dados"}
-                      </p>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {getWhite3Label(white3Strength)}
+                      </div>
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
+                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                        Casa 0
+                      </div>
+                      <div className="text-lg font-black font-mono">
+                        {fmtHouseValue(white3Casa0)}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
+                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                        Casa +1
+                      </div>
+                      <div className="text-lg font-black font-mono">
+                        {fmtHouseValue(white3Casa1)}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
+                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                        Casa +2
+                      </div>
+                      <div className="text-lg font-black font-mono">
+                        {fmtHouseValue(white3Casa2)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
+                    Leitura estatística descritiva da janela Casa 0, Casa +1 e
+                    Casa +2.
+                  </p>
                 </CardContent>
               </Card>
 
-              <div className="grid grid-cols-2 gap-4 lg:col-span-2">
-                <Card className="border-border bg-card shadow-sm">
-                  <CardContent className="p-4 flex flex-col justify-center h-full">
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
-                      Frequência do Branco
-                    </p>
-                    <p className="text-3xl font-black font-mono text-primary">
-                      {fmtPercent(stats?.overallWhitePercent)}
-                    </p>
-                  </CardContent>
-                </Card>
+              <Card className="border-border bg-card shadow-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+                    Quadrantes Q1/Q2/Q3/Q4
+                  </CardTitle>
+                </CardHeader>
 
-                <Card className="border-border bg-card shadow-sm relative overflow-hidden">
-                  <div
-                    className={`absolute inset-0 bg-primary/5 transition-opacity duration-1000 ${
-                      (stats?.currentAbsence || 0) > (stats?.averageGap || 999)
-                        ? "opacity-100"
-                        : "opacity-0"
-                    }`}
-                  />
-                  <CardContent className="p-4 flex flex-col justify-center h-full relative z-10">
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
-                      Ausência Atual
-                    </p>
+                <CardContent className="p-4 flex flex-col gap-4">
+                  {stats?.quadrants?.map((quad) => (
+                    <div key={quad.quadrant} className="group">
+                      <div className="flex justify-between text-[10px] font-mono mb-1.5 uppercase">
+                        <span className="font-bold text-muted-foreground group-hover:text-foreground transition-colors">
+                          {quad.label}
+                        </span>
+                        <span className="text-muted-foreground">
+                          <span className="text-foreground font-bold">
+                            {quad.whitePercent.toFixed(1)}%
+                          </span>{" "}
+                          ({quad.whiteCount})
+                        </span>
+                      </div>
 
-                    <div className="flex items-baseline gap-2">
-                      <p className="text-3xl font-black font-mono text-foreground">
-                        {stats?.currentAbsence ?? 0}
-                      </p>
-                      <p className="text-xs font-mono text-muted-foreground">
-                        média: {stats?.averageGap?.toFixed(1) ?? "0.0"}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-
-            <Card className="border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Força do Branco em até 3 Casas
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="p-4">
-                <div className="flex items-center gap-4 mb-4">
-                  <div
-                    className={`h-12 w-12 rounded-full flex items-center justify-center shrink-0 ${getWhite3Color(
-                      white3Strength,
-                    )}`}
-                  >
-                    {white3Strength >= 85 ? (
-                      <Diamond className="h-5 w-5 fill-white" />
-                    ) : (
-                      <AlertTriangle className="h-5 w-5" />
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="text-2xl font-black font-mono">
-                      {white3Strength}
-                      <span className="text-sm text-muted-foreground">
-                        /100
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {getWhite3Label(white3Strength)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                    <div className="text-[10px] text-muted-foreground font-mono uppercase">
-                      Casa 0
-                    </div>
-                    <div className="text-lg font-black font-mono">
-                      {fmtHouseValue(white3Casa0)}
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                    <div className="text-[10px] text-muted-foreground font-mono uppercase">
-                      Casa +1
-                    </div>
-                    <div className="text-lg font-black font-mono">
-                      {fmtHouseValue(white3Casa1)}
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                    <div className="text-[10px] text-muted-foreground font-mono uppercase">
-                      Casa +2
-                    </div>
-                    <div className="text-lg font-black font-mono">
-                      {fmtHouseValue(white3Casa2)}
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
-                  Leitura estatística da força do branco na janela Casa 0, Casa
-                  +1 e Casa +2.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
-                  <span>Ao Vivo — Giros Recentes (120)</span>
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="p-4">
-                <div className="flex flex-wrap gap-[4px] md:gap-1.5 h-[160px] overflow-y-auto content-start items-start pr-2 custom-scrollbar">
-                  {spins?.map((spin, i) => (
-                    <div
-                      key={`${spin.id}-${i}`}
-                      className={`flex items-center justify-center h-7 w-7 md:h-8 md:w-8 rounded-[4px] font-mono text-xs md:text-sm font-bold transition-all duration-300 ${getChipColor(
-                        spin.color,
-                      )} ${
-                        i === 0
-                          ? "ring-2 ring-primary/80 ring-offset-2 ring-offset-background animate-pulse shadow-md z-10 scale-110 md:scale-100"
-                          : ""
-                      }`}
-                      title={`Giro #${spin.id} - ${getColorName(
-                        spin.color,
-                      )} - ${fmtDateTime(spin.createdAt)}`}
-                    >
-                      {spin.number}
+                      <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            quad.whitePercent > overallWhitePercent
+                              ? "bg-yellow-400"
+                              : "bg-muted-foreground"
+                          }`}
+                          style={{
+                            width: `${Math.min(quad.whitePercent * 4, 100)}%`,
+                          }}
+                        />
+                      </div>
                     </div>
                   ))}
 
-                  {!spins?.length && (
-                    <p className="text-muted-foreground text-xs w-full text-center py-8 font-mono">
-                      AGUARDANDO DADOS...
+                  {!stats?.quadrants?.length && (
+                    <p className="text-xs text-muted-foreground font-mono">
+                      Sem quadrantes carregados.
                     </p>
                   )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
-              <Card className="border-border bg-card shadow-sm">
-                <CardContent className="p-4 pt-5">
-                  <DistributionChart
-                    data={stats?.byHour}
-                    label="DISTRIBUIÇÃO POR HORA (0–23) — SÃO PAULO"
-                    maxBuckets={24}
-                  />
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-sm">
-                <CardContent className="p-4 pt-5">
-                  <DistributionChart
-                    data={stats?.byMinute}
-                    label="DISTRIBUIÇÃO POR MINUTO (0–59) — SÃO PAULO"
-                    maxBuckets={60}
-                  />
+              <Card className="border-border bg-card shadow-sm flex-1 flex flex-col rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50 shrink-0">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+                    Últimos Brancos
+                  </CardTitle>
+                </CardHeader>
+
+                <CardContent className="p-0 flex-1 overflow-hidden relative min-h-[220px]">
+                  <div className="absolute inset-0 overflow-y-auto custom-scrollbar p-2">
+                    <div className="flex flex-col gap-1">
+                      {whites?.map((white) => (
+                        <div
+                          key={white.id}
+                          className="flex items-center justify-between p-2 rounded bg-white/5 hover:bg-white/10 transition-colors border border-transparent hover:border-white/10"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="h-7 w-7 rounded bg-white text-black flex items-center justify-center font-bold font-mono text-xs shadow-[0_0_10px_rgba(255,255,255,0.5)] border border-yellow-300">
+                              {white.number}
+                            </div>
+
+                            <div className="flex flex-col">
+                              <span className="text-[10px] font-mono text-muted-foreground uppercase">
+                                {fmtDate(white.createdAt)}
+                              </span>
+                              <span className="text-xs font-mono font-bold">
+                                {fmtTime(white.createdAt)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className="text-[9px] font-mono uppercase bg-black/20 text-muted-foreground border-border"
+                          >
+                            ID: {white.id}
+                          </Badge>
+                        </div>
+                      ))}
+
+                      {!whites?.length && (
+                        <div className="h-full w-full flex items-center justify-center p-8">
+                          <p className="text-xs text-muted-foreground font-mono">
+                            NENHUM BRANCO REGISTRADO
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </div>
           </div>
+        ) : tab === "list" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-4 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
+              <CardContent className="p-5">
+                <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                  Lista B35AL
+                </div>
 
-          <div className="xl:col-span-4 flex flex-col gap-4 lg:gap-6">
-            <Card className="border-border bg-card shadow-sm">
+                <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  Próxima Janela
+                </h2>
+
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                  A lista usa a base histórica para marcar zonas quentes. A
+                  força final só é liberada quando o mercado ao vivo confirma.
+                </p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <PremiumMiniCard
+                    label="Hora atual"
+                    value={`${currentHour ?? "—"}h`}
+                    detail={hourTemperature}
+                    accent="blue"
+                  />
+
+                  <PremiumMiniCard
+                    label="Próxima hora"
+                    value={`${nextHour ?? "—"}h`}
+                    detail={nextHourProgression}
+                    accent="gold"
+                  />
+
+                  <PremiumMiniCard
+                    label="Decisão lista"
+                    value={listDecisionLabel}
+                    detail={`${listDecisionScore}/100`}
+                    accent={
+                      listDecisionScore >= 75
+                        ? "green"
+                        : listDecisionScore >= 55
+                          ? "gold"
+                          : "red"
+                    }
+                  />
+
+                  <PremiumMiniCard
+                    label="Validação verde"
+                    value={`+${GREEN_VALIDATION_HOUSES} casas`}
+                    detail="auditoria ativa"
+                    accent="green"
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Regra da lista
+                  </div>
+
+                  <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                    Histórico 10K encontra o horário quente. O horário atual
+                    aproxima a faixa. O mercado ao vivo de 300 giros e os
+                    puxadores pré-branco de 3h liberam ou seguram a força.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+                  <span>Lista B35AL — horários/faixas de observação</span>
+                  <span className="text-yellow-300">
+                    {listMinutes.length} faixas
+                  </span>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {listMinutes.map((item) => (
+                    <div
+                      key={`${item.projectedHour}-${item.minute}`}
+                      className={`rounded-2xl border p-4 ${getListStatusClass(
+                        item.status,
+                      )}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Faixa
+                          </div>
+
+                          <div className="mt-1 text-3xl font-black font-mono text-white">
+                            {String(item.projectedHour).padStart(2, "0")}:
+                            {String(item.minute).padStart(2, "0")}
+                          </div>
+
+                          <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
+                            {item.status}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Força
+                          </div>
+
+                          <div className="mt-1 text-2xl font-black font-mono">
+                            {item.finalStrength}
+                          </div>
+
+                          <div className="text-[10px] text-muted-foreground">
+                            /100
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-3 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Histórico
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {item.historicalStrength}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Brancos
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {item.whites}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Freq.
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {fmtPercent(item.whitePercent, 1)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                        Distância do minuto atual: {item.distance} min. A lista
+                        marca observação; a força final depende do fluxo ao
+                        vivo.
+                      </p>
+                    </div>
+                  ))}
+
+                  {!listMinutes.length && (
+                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                      LISTA AINDA SEM DADOS. AGUARDANDO HISTÓRICO OU ESTATÍSTICA
+                      POR MINUTO.
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : tab === "calculator" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-4 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
+              <CardContent className="p-5">
+                <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                  Calculadora do Branco
+                </div>
+
+                <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  Progressão Automática
+                </h2>
+
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                  A calculadora usa o histórico ao vivo, os brancos recentes, a
+                  Lista B35AL e os puxadores pré-branco das últimas 3h para
+                  gerar minutos-alvo.
+                </p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <PremiumMiniCard
+                    label="Cálculos gerados"
+                    value={fmtNumber(whiteCalculatorRows.length)}
+                    detail="lista interna"
+                    accent="gold"
+                  />
+
+                  <PremiumMiniCard
+                    label="Brancos 3h"
+                    value={fmtNumber(recentWhiteSpins.length)}
+                    detail="base da progressão"
+                    accent="white"
+                  />
+
+                  <PremiumMiniCard
+                    label="Puxadores 3h"
+                    value={fmtNumber(relevantPullers.length)}
+                    detail={
+                      relevantPullers.length > 0
+                        ? relevantPullers
+                            .slice(0, 3)
+                            .map((item) => `${item.number} (${item.count}x)`)
+                            .join(", ")
+                        : "sem puxador ativo"
+                    }
+                    accent={relevantPullers.length > 0 ? "green" : "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Lista B35AL"
+                    value={fmtNumber(listMinutes.length)}
+                    detail="minutos monitorados"
+                    accent="blue"
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Regras da calculadora
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-muted-foreground leading-relaxed">
+                    <div>
+                      <span className="text-yellow-300">1.</span> Grupo de
+                      brancos dentro de 15 minutos: soma os minutos e normaliza.
+                    </div>
+
+                    <div>
+                      <span className="text-yellow-300">2.</span> Branco
+                      confirmado: pedra antes + minuto do branco + pedra depois.
+                    </div>
+
+                    <div>
+                      <span className="text-green-300">Verde:</span> cálculo +
+                      Lista B35AL + puxador pré-branco 3h.
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+                  <span>Lista gerada pela Calculadora</span>
+                  <span className="text-yellow-300">
+                    Progressão + Lista + Puxador
+                  </span>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {whiteCalculatorRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className={`rounded-2xl border p-4 ${row.status.className}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            {row.type}
+                          </div>
+
+                          <div className="mt-1 text-3xl font-black font-mono text-white">
+                            Minuto {String(row.targetMinute).padStart(2, "0")}
+                          </div>
+
+                          <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
+                            {row.status.emoji} {row.status.label}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Lista
+                          </div>
+
+                          <div className="mt-1 text-sm font-black font-mono">
+                            {row.inMentorList ? "SIM" : "NÃO"}
+                          </div>
+
+                          <div className="mt-2 text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Puxador
+                          </div>
+
+                          <div className="mt-1 text-sm font-black font-mono">
+                            {row.hasPuller ? "SIM" : "NÃO"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
+                        <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                          Base usada
+                        </div>
+
+                        <div className="mt-1 text-[11px] text-muted-foreground">
+                          {row.source}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Cálculo
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {row.calculation}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Normalização
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {row.normalization}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                        A força verde só aparece quando o minuto calculado bate
+                        com a Lista B35AL e existe puxador pré-branco ativo nas
+                        últimas 3h.
+                      </p>
+                    </div>
+                  ))}
+
+                  {!whiteCalculatorRows.length && (
+                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                      CALCULADORA AGUARDANDO DADOS. É NECESSÁRIO HISTÓRICO AO
+                      VIVO COM BRANCOS, PEDRA ANTES E PEDRA DEPOIS PARA GERAR A
+                      LISTA.
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : tab === "mentor" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-5 rounded-3xl border-yellow-500/25 bg-gradient-to-br from-[#11100b] via-card to-[#050505] shadow-[0_0_35px_rgba(234,179,8,0.10)]">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono">
+                  Puxadores Universais
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4 flex flex-col gap-3">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Fixos do mentor: 8, 11, 2 e 3. Eles ficam sempre monitorados,
+                  mas precisam aparecer como pedra pré-branco para ganhar força
+                  real.
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {universalPullerDetails.map((item) => (
+                    <div
+                      key={item.number}
+                      className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"
+                    >
+                      <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
+                        Número
+                      </div>
+
+                      <div className="mt-1 text-3xl font-black font-mono text-yellow-300">
+                        {item.number}
+                      </div>
+
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {item.count}x antes do branco nas últimas 3h
+                      </div>
+
+                      <div
+                        className={`mt-2 text-[10px] font-mono uppercase tracking-widest ${
+                          item.label === "relevante"
+                            ? "text-green-400"
+                            : item.label === "apoio/contexto"
+                              ? "text-yellow-300"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        {item.label}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Janelas de Tempo e Recência
+                  Puxadores Pré-Branco — Últimas 3h
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-green-500/20 bg-green-500/10 p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-green-300">
+                    Relevantes
+                  </div>
+
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Conta somente a pedra imediatamente anterior ao branco. 2x
+                    ou mais nas últimas 3h = puxador relevante.
+                  </p>
+
+                  <div className="mt-3 flex flex-col gap-2">
+                    {relevantPullers.length > 0 ? (
+                      relevantPullers.map((item) => (
+                        <div
+                          key={item.number}
+                          className="flex items-center justify-between rounded-xl border border-white/10 bg-black/25 px-3 py-2"
+                        >
+                          <span className="font-mono font-black text-yellow-300">
+                            {item.number}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.count}x
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-xs text-muted-foreground">
+                        Nenhuma pedra antecedeu o branco 2x ou mais nas últimas
+                        3h.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-yellow-300">
+                    Apoio / Contexto
+                  </div>
+
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    1x antes do branco = apoio/contexto. Não sustenta leitura
+                    sozinho.
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {supporterPullers.length > 0 ? (
+                      supporterPullers.map((item) => (
+                        <span
+                          key={item.number}
+                          className="rounded-full border border-white/10 bg-black/25 px-3 py-1 text-xs font-mono text-muted-foreground"
+                        >
+                          {item.number} • {item.count}x
+                        </span>
+                      ))
+                    ) : (
+                      <div className="text-xs text-muted-foreground">
+                        Nenhuma pedra de apoio/contexto detectada no momento.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="md:col-span-2 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Leitura do Mentor
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {analysisReasons.map((reason, index) => (
+                      <div
+                        key={`${reason}-${index}`}
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      >
+                        <span className="text-yellow-300">●</span> {reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        ) : tab === "brain" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-5 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
+              <CardContent className="p-5">
+                <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                  Cérebro B35AL
+                </div>
+
+                <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  {getMarketTemperature(panelScore)}
+                </h2>
+
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                  O cérebro cruza Lista B35AL, horário atual, progressão para a
+                  próxima hora, histórico, mercado ao vivo de 300 giros e
+                  puxadores pré-branco das últimas 3h.
+                </p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <PremiumMiniCard
+                    label="Score"
+                    value={`${panelScore}/100`}
+                    detail={getSemaphoreLabel(panelScore)}
+                    accent={
+                      panelScore >= 75
+                        ? "green"
+                        : panelScore >= 55
+                          ? "gold"
+                          : "red"
+                    }
+                  />
+
+                  <PremiumMiniCard
+                    label="Lista ativa"
+                    value={activeListItem ? activeListItem.status : "—"}
+                    detail={
+                      activeListItem
+                        ? `${String(activeListItem.projectedHour).padStart(
+                            2,
+                            "0",
+                          )}:${String(activeListItem.minute).padStart(2, "0")}`
+                        : "sem faixa"
+                    }
+                    accent={activeListItem ? "gold" : "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Próxima hora"
+                    value={`${nextHour ?? "—"}h`}
+                    detail={nextHourProgression}
+                    accent="blue"
+                  />
+
+                  <PremiumMiniCard
+                    label="Validação verde"
+                    value={`+${GREEN_VALIDATION_HOUSES}`}
+                    detail="casas"
+                    accent="green"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+                  Comportamento do Branco por Horário
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-yellow-300">
+                      Hora atual
+                    </div>
+
+                    <div className="mt-2 text-3xl font-black font-mono">
+                      {currentHour ?? "—"}h
+                    </div>
+
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Branco na hora: {fmtPercent(currentHourWhitePercent)}
+                    </div>
+
+                    <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                      {hourTemperature}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-blue-300">
+                      Próxima hora
+                    </div>
+
+                    <div className="mt-2 text-3xl font-black font-mono">
+                      {nextHour ?? "—"}h
+                    </div>
+
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Branco na próxima hora: {fmtPercent(nextHourWhitePercent)}
+                    </div>
+
+                    <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                      {nextHourProgression}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Explicação da leitura
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2">
+                    {analysisReasons.map((reason, index) => (
+                      <div
+                        key={`${reason}-${index}`}
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      >
+                        <span className="text-yellow-300">●</span> {reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-12 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+                  Base Histórica 10K carregada para o Cérebro
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+                <PremiumMiniCard
+                  label="Giros carregados"
+                  value={`${fmtNumber(displayedHistoryTotal)} / ${fmtNumber(
+                    FULL_HISTORY_LIMIT,
+                  )}`}
+                  detail={
+                    historyUsingFallback
+                      ? "tabela usando 300 ao vivo"
+                      : "base histórica"
+                  }
+                  accent="blue"
+                />
+
+                <PremiumMiniCard
+                  label="Brancos na base"
+                  value={fmtNumber(displayedHistoryWhiteCount)}
+                  detail={fmtPercent(historyWhitePercent)}
+                  accent="white"
+                />
+
+                <PremiumMiniCard
+                  label="Ao vivo"
+                  value={fmtNumber(liveSpins.length)}
+                  detail="últimos 300 giros"
+                  accent="gold"
+                />
+
+                <PremiumMiniCard
+                  label="Brancos 3h"
+                  value={fmtNumber(recentWhiteSpins.length)}
+                  detail={`${preWhitePullerRecords.length} pedras pré-branco`}
+                  accent="green"
+                />
+              </CardContent>
+            </Card>
+          </div>
+        ) : tab === "history" ? (
+          <div className="flex flex-col gap-5">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <PremiumMiniCard
+                label="Limite"
+                value={fmtNumber(FULL_HISTORY_LIMIT)}
+                detail="base histórica"
+                accent="gold"
+              />
+
+              <PremiumMiniCard
+                label="Carregados"
+                value={`${fmtNumber(displayedHistoryTotal)} / ${fmtNumber(
+                  FULL_HISTORY_LIMIT,
+                )}`}
+                detail={
+                  historyUsingFallback
+                    ? "tabela usando 300 ao vivo"
+                    : "base histórica"
+                }
+                accent="blue"
+              />
+
+              <PremiumMiniCard
+                label="Brancos"
+                value={fmtNumber(displayedHistoryWhiteCount)}
+                detail={fmtPercent(historyWhitePercent)}
+                accent="white"
+              />
+
+              <PremiumMiniCard
+                label="Ao vivo"
+                value={fmtNumber(liveSpins.length)}
+                detail="300 giros"
+                accent="green"
+              />
+
+              <PremiumMiniCard
+                label="Fuso"
+                value="Brasília"
+                detail="America/Sao_Paulo"
+                accent="default"
+              />
+            </div>
+
+            <Card className="border-white/10 bg-card shadow-sm overflow-hidden rounded-3xl">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between gap-3">
+                  <span>
+                    Histórico 10K — horário, minuto, quadrante e distância
+                  </span>
+
+                  <span className="text-yellow-300">
+                    Branco: {historyWhitePercent.toFixed(2)}%
+                  </span>
                 </CardTitle>
               </CardHeader>
 
               <CardContent className="p-0">
-                <div className="divide-y divide-border/50">
-                  {[
-                    stats?.last100,
-                    stats?.last300,
-                    stats?.frequency24h,
-                    stats?.frequency7d,
-                    stats?.frequency30d,
-                  ]
-                    .filter(Boolean)
-                    .map((win, i) => (
-                      <div
-                        key={i}
-                        className="p-3 px-4 flex items-center justify-between hover:bg-white/5 transition-colors group"
-                      >
-                        <div>
-                          <p className="font-bold text-xs font-mono text-foreground/90 group-hover:text-foreground">
-                            {win?.label}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                            B: {win?.whiteCount} / {win?.totalSpins}
-                          </p>
-                        </div>
-
-                        <div className="text-right flex flex-col items-end">
-                          <p
-                            className={`font-mono text-sm font-black ${
-                              (win?.whitePercent || 0) > 7.1
-                                ? "text-primary"
-                                : "text-foreground"
-                            }`}
-                          >
-                            {fmtPercent(win?.whitePercent)}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
+                <div className="grid grid-cols-[80px_90px_110px_110px_110px_1fr] gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03] text-[10px] text-muted-foreground font-mono uppercase tracking-widest">
+                  <span>ID</span>
+                  <span>Número</span>
+                  <span>Cor</span>
+                  <span>Minuto</span>
+                  <span>Quadrante</span>
+                  <span>Horário Brasília</span>
                 </div>
-              </CardContent>
-            </Card>
 
-            <Card className="border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Quadrantes de 15 Minutos — Q1/Q2/Q3/Q4
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="p-4 flex flex-col gap-4">
-                {stats?.quadrants?.map((quad) => (
-                  <div key={quad.quadrant} className="group">
-                    <div className="flex justify-between text-[10px] font-mono mb-1.5 uppercase">
-                      <span className="font-bold text-muted-foreground group-hover:text-foreground transition-colors">
-                        {quad.label}
-                      </span>
-                      <span className="text-muted-foreground">
-                        <span className="text-foreground font-bold">
-                          {quad.whitePercent.toFixed(1)}%
-                        </span>{" "}
-                        ({quad.whiteCount})
-                      </span>
+                <div className="h-[650px] overflow-y-auto custom-scrollbar">
+                  {loadingHistory && historyRows.length === 0 && (
+                    <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                      CARREGANDO HISTÓRICO...
                     </div>
+                  )}
 
-                    <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
+                  {historyRows.map((spin) => {
+                    const minute = getMinuteFromIso(spin.createdAt);
+                    const quadrant = getQuadrantFromMinute(minute);
+
+                    return (
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          quad.whitePercent > 7.1
-                            ? "bg-primary"
-                            : "bg-muted-foreground"
-                        }`}
-                        style={{
-                          width: `${Math.min(quad.whitePercent * 4, 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm flex-1 flex flex-col">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50 shrink-0">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Últimos Brancos
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="p-0 flex-1 overflow-hidden relative min-h-[200px]">
-                <div className="absolute inset-0 overflow-y-auto custom-scrollbar p-2">
-                  <div className="flex flex-col gap-1">
-                    {whites?.map((white) => (
-                      <div
-                        key={white.id}
-                        className="flex items-center justify-between p-2 rounded bg-white/5 hover:bg-white/10 transition-colors border border-transparent hover:border-white/10"
+                        key={spin.id}
+                        className="grid grid-cols-[80px_90px_110px_110px_110px_1fr] gap-2 px-4 py-2 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="h-6 w-6 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold font-mono text-xs shadow-[0_0_5px_rgba(255,255,255,0.3)]">
-                            {white.number}
-                          </div>
+                        <span className="text-[11px] font-mono text-muted-foreground">
+                          #{spin.id}
+                        </span>
 
-                          <div className="flex flex-col">
-                            <span className="text-[10px] font-mono text-muted-foreground uppercase">
-                              {fmtDate(white.createdAt)}
-                            </span>
-                            <span className="text-xs font-mono font-bold">
-                              {fmtTime(white.createdAt)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <Badge
-                          variant="outline"
-                          className="text-[9px] font-mono uppercase bg-black/20 text-muted-foreground border-border"
+                        <div
+                          className={`h-8 w-8 rounded-lg flex items-center justify-center font-mono text-sm font-black ${getChipColor(
+                            spin.color,
+                          )}`}
                         >
-                          ID: {white.id}
-                        </Badge>
+                          {spin.number}
+                        </div>
+
+                        <span className="text-[11px] font-mono uppercase text-muted-foreground">
+                          {getColorName(spin.color)}
+                        </span>
+
+                        <span className="text-[11px] font-mono text-foreground">
+                          {minute ?? "—"}
+                        </span>
+
+                        <span className="text-[11px] font-mono text-yellow-300">
+                          {quadrant}
+                        </span>
+
+                        <span className="text-[11px] font-mono text-foreground">
+                          {fmtDateTime(spin.createdAt)}
+                        </span>
                       </div>
-                    ))}
+                    );
+                  })}
 
-                    {!whites?.length && (
-                      <div className="h-full w-full flex items-center justify-center p-8">
-                        <p className="text-xs text-muted-foreground font-mono">
-                          NENHUM BRANCO REGISTRADO
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-6">
-          <div>
-            <h2 className="text-lg font-bold font-mono uppercase tracking-tight">
-              Estratégias Estatísticas B0–B35
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              Módulos de leitura histórica e estatística focados no branco do
-              Double VIP Betou.
-            </p>
-          </div>
+                  {!loadingHistory && historyRows.length === 0 && (
+                    <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                      NENHUM GIRO ENCONTRADO. CONECTE O PAINEL OU IMPORTE UM
+                      HISTÓRICO.
+                    </div>
+                  )}
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <Card className="border-border bg-card shadow-sm">
-              <CardContent className="p-4 flex flex-col justify-center">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
-                  Módulos Ativos
-                </p>
-                <p className="text-3xl font-black font-mono text-green-400">
-                  {summary?.activeModules ?? 0}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm">
-              <CardContent className="p-4 flex flex-col justify-center">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
-                  Total de Módulos
-                </p>
-                <p className="text-3xl font-black font-mono text-foreground">
-                  {summary?.totalModules ?? 0}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm">
-              <CardContent className="p-4 flex flex-col justify-center">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
-                  Força Média
-                </p>
-                <p className="text-3xl font-black font-mono text-primary">
-                  {summary?.averageStrength?.toFixed(0) ?? 0}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card shadow-sm">
-              <CardContent className="p-4 flex flex-col justify-center">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-2">
-                  Mais Fortes
-                </p>
-
-                <div className="flex flex-wrap gap-1">
-                  {summary?.strongestModules?.map((s: any) => (
-                    <Badge
-                      key={s.id}
-                      className="bg-secondary text-foreground border-border text-[9px] font-mono"
-                    >
-                      {s.id}: {s.strength}
-                    </Badge>
-                  ))}
-
-                  {!summary?.strongestModules?.length && (
-                    <span className="text-xs text-muted-foreground font-mono">
-                      —
-                    </span>
+                  {historyUsingFallback && historyRows.length > 0 && (
+                    <div className="p-3 text-center text-[10px] text-yellow-300 font-mono uppercase tracking-widest bg-yellow-500/10 border-t border-yellow-500/20">
+                      Base 10K ainda não retornou a tabela completa. Exibindo os
+                      300 giros ao vivo como fallback.
+                    </div>
                   )}
                 </div>
               </CardContent>
             </Card>
           </div>
+        ) : tab === "audit" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-4 rounded-3xl border-green-500/30 bg-gradient-to-br from-[#07150d] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(34,197,94,0.12)]">
+              <CardContent className="p-5">
+                <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-green-300">
+                  Auditoria da Força Verde
+                </div>
 
-          {modules.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {modules.map((mod) => (
-                <ModuleCard key={mod.id} mod={mod} />
-              ))}
+                <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-green-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  Validação +{GREEN_VALIDATION_HOUSES}
+                </h2>
+
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                  Toda força verde deve ser validada em até{" "}
+                  {GREEN_VALIDATION_HOUSES} casas. Se não bater branco dentro da
+                  janela, registra como verde não confirmou.
+                </p>
+
+                <div className="mt-5 grid grid-cols-1 gap-3">
+                  <PremiumMiniCard
+                    label="Status atual"
+                    value={
+                      currentGreenValidation.active
+                        ? "VERDE ATIVO"
+                        : "SEM VERDE"
+                    }
+                    detail={currentGreenValidation.status}
+                    accent={currentGreenValidation.active ? "green" : "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Score atual"
+                    value={`${currentGreenValidation.score}/100`}
+                    detail={currentGreenValidation.window}
+                    accent={currentGreenValidation.active ? "green" : "gold"}
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Motivos registrados
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2">
+                    {currentGreenValidation.reasons.map((reason, index) => (
+                      <div
+                        key={`${reason}-${index}`}
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      >
+                        <span className="text-green-300">●</span> {reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+                  <span>Histórico de verdes</span>
+                  <span className="text-green-300">
+                    janela: +{GREEN_VALIDATION_HOUSES} casas
+                  </span>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                {greenAuditRows.length > 0 ? (
+                  <div className="flex flex-col gap-3">
+                    {greenAuditRows.map((row, index) => (
+                      <div
+                        key={row.id ?? index}
+                        className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                              Registro verde
+                            </div>
+                            <div className="mt-1 text-lg font-black font-mono">
+                              {row.createdAt
+                                ? fmtDateTime(row.createdAt)
+                                : `Registro ${index + 1}`}
+                            </div>
+                          </div>
+
+                          <Badge
+                            className={
+                              row.confirmed
+                                ? "bg-green-500/15 text-green-300 border-green-500/30"
+                                : "bg-red-500/15 text-red-300 border-red-500/30"
+                            }
+                          >
+                            {row.confirmed
+                              ? "verde confirmou"
+                              : "verde não confirmou"}
+                          </Badge>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <PremiumMiniCard
+                            label="Score"
+                            value={`${row.score ?? "—"}`}
+                            accent="gold"
+                          />
+                          <PremiumMiniCard
+                            label="Casa"
+                            value={`${row.house ?? "—"}`}
+                            accent={row.confirmed ? "green" : "red"}
+                          />
+                          <PremiumMiniCard
+                            label="Minuto"
+                            value={`${row.minute ?? "—"}`}
+                            accent="blue"
+                          />
+                          <PremiumMiniCard
+                            label="Quadrante"
+                            value={`${row.quadrant ?? "—"}`}
+                            accent="default"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-8 text-center">
+                    <div className="text-4xl">🟢</div>
+                    <h3 className="mt-3 text-lg font-black font-mono uppercase">
+                      Auditoria pronta
+                    </h3>
+                    <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+                      Ainda não existe histórico salvo de verdes confirmados ou
+                      não confirmados vindo do backend. A tela já está pronta
+                      para receber os registros quando o motor começar a salvar:
+                      horário do verde, score, motivos, casas seguintes e se o
+                      branco confirmou até +{GREEN_VALIDATION_HOUSES}.
+                    </p>
+
+                    <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <PremiumMiniCard
+                        label="Janela"
+                        value={`+${GREEN_VALIDATION_HOUSES} casas`}
+                        detail="padrão inicial"
+                        accent="green"
+                      />
+
+                      <PremiumMiniCard
+                        label="Confirmação"
+                        value="branco até +3"
+                        detail="verde confirmou"
+                        accent="white"
+                      />
+
+                      <PremiumMiniCard
+                        label="Falha"
+                        value="sem branco"
+                        detail="verde não confirmou"
+                        accent="red"
+                      />
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-6">
+            <div>
+              <h2 className="text-lg font-bold font-mono uppercase tracking-tight">
+                Motor Estatístico B0–B35
+              </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                Módulos descritivos de leitura histórica e estatística focados
+                no branco do Double VIP Betou.
+              </p>
             </div>
-          ) : (
-            <div className="py-16 text-center text-muted-foreground font-mono text-sm">
-              Aguardando dados dos módulos B0–B35...
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <PremiumMiniCard
+                label="Módulos Ativos"
+                value={fmtNumber(summary?.activeModules ?? 0)}
+                accent="green"
+              />
+
+              <PremiumMiniCard
+                label="Total de Módulos"
+                value={fmtNumber(summary?.totalModules ?? 0)}
+                accent="blue"
+              />
+
+              <PremiumMiniCard
+                label="Índice Médio"
+                value={`${summary?.averageStrength?.toFixed(0) ?? 0}`}
+                accent="gold"
+              />
+
+              <PremiumMiniCard
+                label="Status"
+                value={modules.length > 0 ? "CARREGADO" : "AGUARDANDO"}
+                accent={modules.length > 0 ? "green" : "default"}
+              />
             </div>
-          )}
-        </div>
-      )}
+
+            {modules.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {modules.map((mod) => (
+                  <ModuleCard key={mod.id} mod={mod} />
+                ))}
+              </div>
+            ) : (
+              <div className="py-16 text-center text-muted-foreground font-mono text-sm">
+                Aguardando dados dos módulos B0–B35...
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar {
