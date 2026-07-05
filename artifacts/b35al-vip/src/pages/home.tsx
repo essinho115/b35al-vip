@@ -1556,6 +1556,98 @@ export default function Home() {
   })();
 
   const analysisReasons = [
+    <div className="mt-5 rounded-3xl border border-white/20 bg-white/[0.06] p-4 shadow-[0_0_35px_rgba(255,255,255,0.10)]">
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div>
+          <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-white">
+            DNA do Branco Duplo
+          </div>
+
+          <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
+            ⚪ {doubleWhiteDNA.status}
+          </div>
+
+          <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+            Último branco:{" "}
+            <span className="text-white">
+              {doubleWhiteDNA.lastWhiteTime}
+            </span>{" "}
+            • Casa pós-branco:{" "}
+            <span className="text-yellow-300">
+              {doubleWhiteDNA.house}
+            </span>{" "}
+            • {doubleWhiteDNA.title}
+          </div>
+
+          <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+            {doubleWhiteDNA.decision}
+          </div>
+
+          <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+            Confirma somente com puxador + Cérebro Adaptativo +
+            mercado/lista/calculadora. Nunca confirma só porque saiu
+            branco.
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+          <PremiumMiniCard
+            label="Score DNA"
+            value={`${doubleWhiteDNA.score}/100`}
+            detail={doubleWhiteDNA.status}
+            accent={
+              doubleWhiteDNA.score >= 78
+                ? "green"
+                : doubleWhiteDNA.score >= 58
+                  ? "gold"
+                  : "default"
+            }
+          />
+
+          <PremiumMiniCard
+            label="Confiança"
+            value={`${doubleWhiteDNA.confidence}/100`}
+            detail="força do cérebro"
+            accent={
+              doubleWhiteDNA.confidence >= 70
+                ? "green"
+                : doubleWhiteDNA.confidence >= 55
+                  ? "gold"
+                  : "red"
+            }
+          />
+
+          <PremiumMiniCard
+            label="Casa"
+            value={doubleWhiteDNA.house}
+            detail="janela até 4 casas"
+            accent="blue"
+          />
+
+          <PremiumMiniCard
+            label="Puxador"
+            value={doubleWhiteDNA.puller}
+            detail="pré-branco / 3h"
+            accent={
+              doubleWhiteDNA.puller.includes("sem")
+                ? "default"
+                : "green"
+            }
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-2">
+        {doubleWhiteDNA.reasons.slice(0, 6).map((reason, index) => (
+          <div
+            key={`${reason}-${index}`}
+            className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[10px] text-muted-foreground"
+          >
+            <span className="text-white">●</span> {reason}
+          </div>
+        ))}
+      </div>
+    </div>
     currentAbsence > averageGap
       ? `Ausência acima da média: ${currentAbsence} giros contra média ${averageGap.toFixed(
           1,
