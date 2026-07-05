@@ -6,115 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface WhiteBrainMemoryWindow {
-  total: number;
-  whiteCount: number;
-  redCount: number;
-  blackCount: number;
-  whitePercent: number;
-  redPercent: number;
-  blackPercent: number;
-}
-
-export interface WhiteBrainMinuteItem {
-  minute: number;
-  total: number;
-  whiteCount: number;
-  whitePercent: number;
-  score: number;
-  quadrant: string;
-}
-
-export interface WhiteBrainPullerItem {
-  number: number;
-  count: number;
-  priority: boolean;
-  strength: number;
-}
-
-export interface WhiteBrainEchoMatch {
-  minute: number;
-  index: number;
-  createdAt: string | Date | null;
-}
-
-export interface WhiteBrain {
-  strength: number;
-  level: string;
-  label: string;
-  marketState: string;
-  expectedDepth: number;
-  memoryDepth: number;
-
-  memory: {
-    short: WhiteBrainMemoryWindow;
-    medium: WhiteBrainMemoryWindow;
-    long: WhiteBrainMemoryWindow;
-  };
-
-  absence: {
-    current: number;
-    averageGap: number;
-    ratio: number;
-    maxGap: number;
-    minGap: number;
-    status: string;
-  };
-
-  minutePressure: {
-    minute0: number;
-    minute1: number;
-    minute2: number;
-    score: number;
-    items?: WhiteBrainMinuteItem[];
-  };
-
-  whiteWithin3: {
-    checked: number;
-    confirmed: number;
-    notConfirmed: number;
-    rate: number;
-    house0: number;
-    house1: number;
-    house2: number;
-  };
-
-  pullers: {
-    total: number;
-    checkedWhites: number;
-    priority: number[];
-    top: WhiteBrainPullerItem[];
-    active: WhiteBrainPullerItem[];
-    score: number;
-  };
-
-  echo10: {
-    active: boolean;
-    score: number;
-    matches: WhiteBrainEchoMatch[];
-    lastWhiteMinute: number | null;
-    expectedMinute: number | null;
-  };
-
-  activePatterns: string[];
-  risks: string[];
-  scoreParts?: Record<string, number>;
-  generatedAt: string;
-}
-
-export interface White3House {
-  strength: number;
-  casa0: number;
-  casa1: number;
-  casa2: number;
-  level: string;
-  label: string;
-  factors: string[];
-  audit?: any;
-  meta?: any;
-  [key: string]: any;
-}
-
 export interface PercentageEngine {
   whiteRateAll: number;
   whiteRate24h: number;
@@ -129,20 +20,9 @@ export interface PercentageEngine {
   quadrantPressure: number;
   minutePressure: number;
   flowPressure: number;
-
   /** Descriptive statistical strength 0-100 (not a prediction) */
   statisticalStrength: number;
-
   /** red | yellow | green | diamond */
   level: string;
-
   label: string;
-
-  strength?: number;
-  white3House?: White3House;
-  white3HouseStrength?: number;
-  white3Audit?: any;
-  whiteBrain?: WhiteBrain;
-
-  [key: string]: any;
 }

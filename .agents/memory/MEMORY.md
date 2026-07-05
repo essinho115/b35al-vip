@@ -1,1 +1,1 @@
-- [DoubleFamble SSE ingestion](doublefamble-sse.md) — how the B35AL VIP stream is shaped, parsed, and deduped; color is always derived from the number.
+- [External .cjs patch scripts](external-cjs-scripts.md) — pasted scripts target client/src (wrong layout) and reintroduce Blaze/White betting content; don't run blindly, recover via `git show <clean>:path > path`.
