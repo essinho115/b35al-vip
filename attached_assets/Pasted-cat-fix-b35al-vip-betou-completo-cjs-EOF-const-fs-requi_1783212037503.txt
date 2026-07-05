@@ -1,0 +1,438 @@
+cat > fix-b35al-vip-betou-completo.cjs <<'EOF'
+const fs = require("fs");
+
+const filePath = "client/src/pages/home.tsx";
+
+if (!fs.existsSync(filePath)) {
+  console.error("❌ Arquivo não encontrado:", filePath);
+  process.exit(1);
+}
+
+const backupPath = `${filePath}.backup-betou-${Date.now()}`;
+let code = fs.readFileSync(filePath, "utf8");
+
+fs.writeFileSync(backupPath, code, "utf8");
+
+const startMarker =
+  "  const whiteBrain = statusAny?.whiteBrain ?? engineAny?.whiteBrain ?? {};";
+
+const endMarker =
+  "  const brainRisks = Array.isArray(whiteBrain?.risks) ? whiteBrain.risks : [];";
+
+const startIndex = code.indexOf(startMarker);
+const endIndex = code.indexOf(endMarker);
+
+if (startIndex !== -1 && endIndex !== -1 && endIndex > startIndex) {
+  const endIndexWithLine = endIndex + endMarker.length;
+
+  const newWhiteBrainBlock = `  const statsAny = stats as any;
+
+  const rawBackendWhiteBrain =
+    statusAny?.whiteBrain ?? engineAny?.whiteBrain ?? null;
+
+  const totalSavedSpinsForBrain = toNumber(
+    status?.totalSpins ?? stats?.totalSpins ?? spins?.length ?? 0,
+    0,
+  );
+
+  const frontendBrainExpectedDepth = 3000;
+
+  const frontendBrainMemoryDepth = Math.min(
+    totalSavedSpinsForBrain,
+    frontendBrainExpectedDepth,
+  );
+
+  const makeMemoryWindow = (win: any, fallbackTotal = 0) => {
+    const total = toNumber(win?.totalSpins ?? win?.total, fallbackTotal);
+    const whiteCount = toNumber(win?.whiteCount, 0);
+
+    const whitePercent =
+      toNumber(win?.whitePercent, 0) ||
+      (total > 0 ? (whiteCount / total) * 100 : 0);
+
+    return {
+      total,
+      whiteCount,
+      redCount: 0,
+      blackCount: 0,
+      whitePercent,
+      redPercent: 0,
+      blackPercent: 0,
+    };
+  };
+
+  const frontendAbsenceCurrent = toNumber(
+    statsAny?.currentAbsence,
+    currentAbsenceForStrength,
+  );
+
+  const frontendAbsenceAverage = toNumber(
+    statsAny?.averageGap,
+    averageGapForStrength,
+  );
+
+  const frontendBrainAbsence = {
+    current: frontendAbsenceCurrent,
+    averageGap: frontendAbsenceAverage,
+    ratio:
+      frontendAbsenceAverage > 0
+        ? frontendAbsenceCurrent / frontendAbsenceAverage
+        : 0,
+    maxGap: toNumber(statsAny?.maxAbsence ?? statsAny?.maxGap, 0),
+    minGap: toNumber(statsAny?.minAbsence, 0),
+    status:
+      frontendAbsenceAverage > 0 &&
+      frontendAbsenceCurrent >= frontendAbsenceAverage
+        ? "acima da média"
+        : "normal",
+  };
+
+  const frontendMinute0 =
+    toNumber(statsAny?.currentMinute, -1) >= 0
+      ? toNumber(statsAny?.currentMinute, 0)
+      : new Date().getMinutes();
+
+  const frontendMinute1 = (frontendMinute0 + 1) % 60;
+  const frontendMinute2 = (frontendMinute0 + 2) % 60;
+
+  const frontendStrongMinutes = Array.isArray(statsAny?.strongMinutes)
+    ? statsAny.strongMinutes
+    : [];
+
+  const frontendMinutePressure = {
+    minute0: frontendMinute0,
+    minute1: frontendMinute1,
+    minute2: frontendMinute2,
+    score: clampStrength(
+      firstPositiveNumber(
+        rawBackendWhiteBrain?.minutePressure?.score,
+        engineAny?.minutePressure,
+        frontendStrongMinutes?.[0]?.whitePercent
+          ? 40 + toNumber(frontendStrongMinutes?.[0]?.whitePercent, 0) * 5
+          : 0,
+        panelStatisticalStrength * 0.65,
+      ),
+    ),
+    items: frontendStrongMinutes.slice(0, 6).map((item: any) => ({
+      minute: toNumber(item?.minute ?? item?.bucket, 0),
+      total: toNumber(item?.totalSpins, 0),
+      whiteCount: toNumber(item?.whiteCount, 0),
+      whitePercent: toNumber(item?.whitePercent, 0),
+      score: clampStrength(40 + toNumber(item?.whitePercent, 0) * 5),
+      quadrant: String(item?.quadrant ?? "—"),
+    })),
+  };
+
+  const frontendPullers =
+    statsAny?.whiteEngine?.pullers ?? statsAny?.pullers ?? {};
+
+  const frontendPullerTop = Array.isArray(frontendPullers?.top)
+    ? frontendPullers.top
+    : [];
+
+  const frontendPullerActive = Array.isArray(frontendPullers?.active)
+    ? frontendPullers.active
+    : frontendPullerTop.filter(
+        (item: any) => toNumber(item?.strength, 0) >= 45,
+      );
+
+  const frontendBrainPullers = {
+    total: toNumber(frontendPullers?.total, frontendPullerTop.length),
+    checkedWhites: toNumber(frontendPullers?.checkedWhites, 0),
+    priority: Array.isArray(frontendPullers?.priority)
+      ? frontendPullers.priority
+      : [13, 14, 1, 7, 9, 4, 11, 5, 10],
+    top: frontendPullerTop,
+    active: frontendPullerActive,
+    score: clampStrength(
+      frontendPullerActive.length > 0
+        ? frontendPullerActive.reduce(
+            (sum: number, item: any) => sum + toNumber(item?.strength, 0),
+            0,
+          ) / frontendPullerActive.length
+        : 0,
+    ),
+  };
+
+  const frontendBrainWhiteWithin3 = {
+    checked: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.checked ??
+        white3House?.audit?.checked,
+      0,
+    ),
+    confirmed: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.confirmed ??
+        white3House?.audit?.confirmed,
+      0,
+    ),
+    notConfirmed: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.notConfirmed ??
+        white3House?.audit?.notConfirmed,
+      0,
+    ),
+    rate: firstPositiveNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.rate,
+      white3House?.audit?.confirmationRate,
+      white3House?.rate,
+      0,
+    ),
+    house0: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.house0 ?? white3House?.audit?.house0,
+      0,
+    ),
+    house1: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.house1 ?? white3House?.audit?.house1,
+      0,
+    ),
+    house2: toNumber(
+      rawBackendWhiteBrain?.whiteWithin3?.house2 ?? white3House?.audit?.house2,
+      0,
+    ),
+  };
+
+  const frontendWhiteBrainStrength = clampStrength(
+    firstPositiveNumber(
+      rawBackendWhiteBrain?.strength,
+      panelStatisticalStrength,
+      white3Strength,
+      localStatisticalStrength,
+    ),
+  );
+
+  const frontendWhiteBrain = {
+    strength: frontendWhiteBrainStrength,
+    level:
+      frontendWhiteBrainStrength >= 85
+        ? "diamond"
+        : frontendWhiteBrainStrength >= 65
+          ? "green"
+          : frontendWhiteBrainStrength >= 40
+            ? "yellow"
+            : "red",
+    label:
+      frontendWhiteBrainStrength >= 85
+        ? "Cérebro do Branco em pico estatístico"
+        : frontendWhiteBrainStrength >= 65
+          ? "Cérebro do Branco forte"
+          : frontendWhiteBrainStrength >= 40
+            ? "Cérebro do Branco em observação"
+            : "Cérebro do Branco em leitura inicial",
+    marketState:
+      frontendWhiteBrainStrength >= 85
+        ? "pressão máxima no branco"
+        : frontendWhiteBrainStrength >= 65
+          ? "pressão forte no branco"
+          : frontendWhiteBrainStrength >= 40
+            ? "formação em observação"
+            : "mercado frio para branco",
+    expectedDepth: frontendBrainExpectedDepth,
+    memoryDepth: frontendBrainMemoryDepth,
+    memory: {
+      short: makeMemoryWindow(
+        statsAny?.last100,
+        Math.min(totalSavedSpinsForBrain, 100),
+      ),
+      medium: makeMemoryWindow(
+        statsAny?.last300,
+        Math.min(totalSavedSpinsForBrain, 300),
+      ),
+      long: makeMemoryWindow(
+        statsAny?.last3000 ?? statsAny?.last1000 ?? statsAny?.last300,
+        frontendBrainMemoryDepth,
+      ),
+    },
+    absence: frontendBrainAbsence,
+    minutePressure: frontendMinutePressure,
+    whiteWithin3: frontendBrainWhiteWithin3,
+    pullers: frontendBrainPullers,
+    echo10: {
+      active: Boolean(rawBackendWhiteBrain?.echo10?.active),
+      score: toNumber(rawBackendWhiteBrain?.echo10?.score, 0),
+      matches: Array.isArray(rawBackendWhiteBrain?.echo10?.matches)
+        ? rawBackendWhiteBrain.echo10.matches
+        : [],
+      lastWhiteMinute: rawBackendWhiteBrain?.echo10?.lastWhiteMinute ?? null,
+      expectedMinute: rawBackendWhiteBrain?.echo10?.expectedMinute ?? null,
+    },
+    activePatterns: [
+      frontendBrainAbsence.averageGap > 0 &&
+      frontendBrainAbsence.current >= frontendBrainAbsence.averageGap
+        ? \`Ausência \${frontendBrainAbsence.current} acima da média \${frontendBrainAbsence.averageGap.toFixed(1)}\`
+        : "Ausência ainda em formação",
+      frontendMinutePressure.score >= 50
+        ? \`Minutos \${frontendMinute0}/\${frontendMinute1}/\${frontendMinute2} em leitura\`
+        : "Minutos próximos ainda sem pressão forte",
+      frontendBrainPullers.active.length > 0
+        ? \`Puxadores ativos: \${frontendBrainPullers.active
+            .slice(0, 5)
+            .map((item: any) => item.number)
+            .join(", ")}\`
+        : "Aguardando puxador forte",
+      \`Base operacional: \${fmtNumber(frontendBrainMemoryDepth)}/3000 giros\`,
+    ],
+    risks: [
+      frontendBrainAbsence.current <
+      Math.max(3, frontendBrainAbsence.averageGap * 0.35)
+        ? "Ausência ainda baixa em relação à média"
+        : "",
+      frontendBrainPullers.active.length === 0
+        ? "Nenhum puxador forte ativo na janela atual"
+        : "",
+      frontendMinutePressure.score < 45
+        ? "Minutos próximos ainda sem pressão estatística forte"
+        : "",
+    ].filter(Boolean),
+    generatedAt: new Date().toISOString(),
+    generatedBy: rawBackendWhiteBrain ? "backend" : "frontend-fallback",
+  };
+
+  const whiteBrain = rawBackendWhiteBrain ?? frontendWhiteBrain;
+  const hasWhiteBrain = Boolean(rawBackendWhiteBrain);
+
+  const brainStrength = clampStrength(
+    firstPositiveNumber(
+      whiteBrain?.strength,
+      panelStatisticalStrength,
+      white3Strength,
+      localStatisticalStrength,
+    ),
+  );
+
+  const brainLevel =
+    whiteBrain?.level ??
+    (brainStrength >= 85
+      ? "diamond"
+      : brainStrength >= 65
+        ? "green"
+        : brainStrength >= 40
+          ? "yellow"
+          : "red");
+
+  const brainLabel =
+    whiteBrain?.label ??
+    (rawBackendWhiteBrain
+      ? "Cérebro do Branco ativo"
+      : "Cérebro visual ativo com fallback local");
+
+  const brainMarketState =
+    whiteBrain?.marketState ??
+    (rawBackendWhiteBrain ? "leitura recebida" : "fallback local ativo");
+
+  const brainExpectedDepth = toNumber(whiteBrain?.expectedDepth, 3000);
+
+  const rawBrainMemoryDepth = toNumber(
+    whiteBrain?.memoryDepth,
+    totalSavedSpinsForBrain,
+  );
+
+  const brainMemoryDepth = Math.min(rawBrainMemoryDepth, brainExpectedDepth);
+
+  const brainSavedExtra = Math.max(
+    0,
+    totalSavedSpinsForBrain - brainExpectedDepth,
+  );
+
+  const brainMemory = whiteBrain?.memory ?? {};
+  const brainShortMemory = brainMemory?.short ?? {};
+  const brainMediumMemory = brainMemory?.medium ?? {};
+  const brainLongMemory = brainMemory?.long ?? {};
+  const brainAbsence = whiteBrain?.absence ?? {};
+  const brainMinutePressure = whiteBrain?.minutePressure ?? {};
+  const brainWhiteWithin3 = whiteBrain?.whiteWithin3 ?? {};
+  const brainPullers = whiteBrain?.pullers ?? {};
+  const brainEcho10 = whiteBrain?.echo10 ?? {};
+
+  const brainActivePatterns = Array.isArray(whiteBrain?.activePatterns)
+    ? whiteBrain.activePatterns
+    : [];
+
+  const brainRisks = Array.isArray(whiteBrain?.risks) ? whiteBrain.risks : [];`;
+
+  code =
+    code.slice(0, startIndex) +
+    newWhiteBrainBlock +
+    code.slice(endIndexWithLine);
+
+  console.log("✅ Bloco whiteBrain atualizado com fallback local.");
+} else {
+  console.log("⚠️ Bloco antigo do whiteBrain não encontrado. Vou aplicar só identidade Betou e textos.");
+}
+
+const replacements = [
+  ["// B35 WHITE ANALYTICS — PREMIUM UI V3 COMMAND CENTER", "// B35AL VIP ANALYTICS — PREMIUM UI V4 COMMAND CENTER"],
+  ["B35 WHITE ANALYTICS", "B35AL VIP ANALYTICS"],
+  ["B35 White AI Command Center", "B35AL VIP Command Center"],
+  ["B35 WHITE AI", "B35AL VIP"],
+  ["White AI v3.0", "B35AL VIP v4.0"],
+  ["White AI v3.0 carregado", "B35AL VIP v4.0 carregado"],
+  ["Blaze Manual", "Betou VIP"],
+  ["Modo manual Blaze", "Modo Betou Double VIP"],
+  ["Fonte: Blaze / BestBlaze", "Fonte: Betou / Double VIP"],
+  ["Painel automático de leitura do branco para Blaze.", "Painel automático de leitura do branco para Betou Double VIP."],
+  ["Blaze Ao Vivo — Últimos Giros (120)", "Betou Double VIP — Últimos Giros (120)"],
+  ["Manual Blaze", "Betou VIP"],
+  ["operação manual na Blaze", "operação no Double VIP"],
+  ["Operação manual com atenção máxima.", "Operação VIP com atenção máxima."],
+  ["para operação manual na Blaze.", "para operação no Betou Double VIP."],
+  ["Blaze:", "Betou Double VIP:"],
+  ["da\\n                Blaze:", "do\\n                Betou Double VIP:"],
+  ["b35-white-ai-blaze-giros.json", "b35al-vip-betou-giros.json"],
+  ["Limpar todos os dados do B35 WHITE AI?", "Limpar todos os dados do B35AL VIP?"],
+  ["Cérebro do Branco — Blaze Manual", "Cérebro do Branco — Betou VIP"],
+];
+
+for (const [from, to] of replacements) {
+  code = code.split(from).join(to);
+}
+
+code = code.replace(
+  `{hasWhiteBrain ? "whiteBrain ON" : "aguardando"}`,
+  `{rawBackendWhiteBrain ? "whiteBrain ON" : "fallback ON"}`,
+);
+
+code = code.replace(
+  `\${hasWhiteBrain ? "text-green-400" : "text-yellow-300"}`,
+  `\${rawBackendWhiteBrain ? "text-green-400" : "text-yellow-300"}`,
+);
+
+code = code.replace(
+  `{hasWhiteBrain ? (
+                        <span className="text-green-400">
+                          whiteBrain recebido
+                        </span>
+                      ) : (
+                        <span className="text-yellow-300">
+                          whiteBrain aguardando backend
+                        </span>
+                      )}`,
+  `{rawBackendWhiteBrain ? (
+                        <span className="text-green-400">
+                          whiteBrain recebido do backend
+                        </span>
+                      ) : (
+                        <span className="text-yellow-300">
+                          fallback local ativo
+                        </span>
+                      )}`,
+);
+
+code = code.replace(
+  `Aguardando dados do cérebro. Confira se o backend
+                        retorna whiteBrain.`,
+  `Fallback local ativo enquanto o backend não retorna whiteBrain.`,
+);
+
+code = code.replaceAll("Blaze", "Betou");
+code = code.replaceAll("BestBetou", "Double VIP");
+code = code.replaceAll("BestBlaze", "Double VIP");
+
+fs.writeFileSync(filePath, code, "utf8");
+
+console.log("✅ Atualização completa aplicada no home.tsx");
+console.log("✅ Projeto alinhado para Betou / B35AL VIP");
+console.log("✅ Removido Blaze / BestBlaze do painel");
+console.log("✅ Backend aguardando trocado por fallback ON");
+console.log("✅ Backup criado em:", backupPath);
+EOF
+
+node fix-b35al-vip-betou-completo.cjs
