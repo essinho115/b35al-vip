@@ -200,18 +200,24 @@ function getChipColor(color: string) {
 }
 
 function getSemaphoreLabel(score: number) {
+  if (score >= 85) return "VERDE PREMIUM";
   if (score >= 75) return "FORTE PARA BRANCO";
   if (score >= 55) return "ATENÇÃO PARA BRANCO";
   return "FRACO PARA BRANCO";
 }
 
 function getSemaphoreEmoji(score: number) {
+  if (score >= 85) return "💎";
   if (score >= 75) return "🟢";
   if (score >= 55) return "🟡";
   return "🔴";
 }
 
 function getSemaphoreClass(score: number) {
+  if (score >= 85) {
+    return "border-blue-400/45 bg-blue-500/15 text-blue-300 shadow-[0_0_38px_rgba(59,130,246,0.25)]";
+  }
+
   if (score >= 75) {
     return "border-green-400/40 bg-green-500/15 text-green-300 shadow-[0_0_35px_rgba(34,197,94,0.24)]";
   }
@@ -224,6 +230,7 @@ function getSemaphoreClass(score: number) {
 }
 
 function getMarketTemperature(score: number) {
+  if (score >= 85) return "Mercado premium para branco";
   if (score >= 75) return "Mercado aquecido para branco";
   if (score >= 55) return "Mercado em zona de atenção";
   return "Mercado frio para branco";
@@ -340,6 +347,39 @@ function getCalculatorStatus(inMentorList: boolean, hasPuller: boolean) {
     accent: "red" as const,
     className: "border-red-500/35 bg-red-500/15 text-red-300",
   };
+}
+
+function getMinuteDistanceFromNow(
+  targetMinute: number,
+  currentMinute?: number | null,
+) {
+  const current = currentMinute ?? 0;
+
+  if (!Number.isFinite(targetMinute)) return 999;
+
+  return targetMinute >= current
+    ? targetMinute - current
+    : 60 - current + targetMinute;
+}
+
+function getProjectedHourForMinute(
+  targetMinute: number,
+  currentMinute?: number | null,
+  currentHour?: number | null,
+) {
+  if (currentHour === null || currentHour === undefined) return null;
+
+  const current = currentMinute ?? 0;
+
+  return targetMinute >= current ? currentHour : (currentHour + 1) % 24;
+}
+
+function getCalculatorMinuteLabel(distance: number) {
+  if (distance <= 1) return "ativo agora";
+  if (distance <= 5) return "próximo";
+  if (distance <= 15) return "janela boa";
+  if (distance <= 30) return "aguardando";
+  return "longe";
 }
 
 function DistributionChart({
@@ -531,7 +571,7 @@ function PremiumMiniCard({
       <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
         {label}
       </div>
-      <div className="mt-1 text-xl font-black font-mono text-foreground">
+      <div className="mt-1 text-xl font-black font-mono text-foreground break-words">
         {value}
       </div>
       {detail && (
@@ -585,10 +625,17 @@ export default function Home() {
     { limit: FULL_HISTORY_LIMIT },
     {
       query: {
-        enabled: tab === "history" || tab === "brain" || tab === "list",
+        enabled:
+          tab === "history" ||
+          tab === "brain" ||
+          tab === "list" ||
+          tab === "calculator",
         queryKey: getListVipSpinsQueryKey({ limit: FULL_HISTORY_LIMIT }),
         refetchInterval:
-          tab === "history" || tab === "brain" || tab === "list"
+          tab === "history" ||
+          tab === "brain" ||
+          tab === "list" ||
+          tab === "calculator"
             ? REFETCH_INTERVAL * 4
             : false,
       },
@@ -712,6 +759,49 @@ export default function Home() {
       ? null
       : (currentHour + 1) % 24;
 
+  const brainInfluence =
+    statusAny?.brainInfluence ??
+    engineAny?.brainInfluence ??
+    statusAny?.percentageEngine?.brainInfluence ??
+    {};
+
+  const brainScore = clampStrength(toNumber(brainInfluence?.score, 0));
+  const brainConfidence = clampStrength(
+    toNumber(brainInfluence?.confidence, 0),
+  );
+  const brainFinalScore = clampStrength(
+    toNumber(brainInfluence?.finalScore, 0),
+  );
+  const brainLearningScore = clampStrength(
+    toNumber(brainInfluence?.learningScore, 0),
+  );
+
+  const brainMode = brainInfluence?.mode ?? "conservador";
+  const brainMarketMode = brainInfluence?.marketMode ?? "mercado aguardando";
+  const brainShouldRelaxRules = Boolean(brainInfluence?.shouldRelaxRules);
+  const brainShouldHold = Boolean(brainInfluence?.shouldHold);
+
+  const brainReasons = Array.isArray(brainInfluence?.reasons)
+    ? brainInfluence.reasons
+    : [];
+
+  const brainAccent =
+    brainMode === "agressivo-controlado"
+      ? "green"
+      : brainMode === "normal"
+        ? "gold"
+        : "red";
+
+  const brainStatusLabel = brainShouldHold
+    ? "CÉREBRO SEGURANDO"
+    : brainShouldRelaxRules
+      ? "CÉREBRO FLEXIBILIZANDO"
+      : brainMode === "agressivo-controlado"
+        ? "CÉREBRO ATIVO"
+        : brainMode === "normal"
+          ? "CÉREBRO NORMAL"
+          : "CÉREBRO CONSERVADOR";
+
   const white3House = statusAny?.white3House ?? engineAny?.white3House ?? {};
 
   const totalSpins = toNumber(status?.totalSpins ?? statsAny?.totalSpins, 0);
@@ -752,6 +842,7 @@ export default function Home() {
 
   const panelScore = clampStrength(
     firstPositiveNumber(
+      brainFinalScore,
       engineAny?.statisticalStrength,
       statusAny?.statisticalStrength,
       white3Strength,
@@ -937,7 +1028,7 @@ export default function Home() {
 
   const minuteBuckets = (statsAny?.byMinute ?? []) as any[];
 
-  const listMinutes = minuteBuckets
+  const allListMinutes = minuteBuckets
     .map((item) => {
       const minute = Number(item.bucket);
       const total = toNumber(item.totalSpins, 0);
@@ -989,7 +1080,9 @@ export default function Home() {
         status: getListStatusFromDistance(distance),
       };
     })
-    .filter((item) => Number.isFinite(item.minute))
+    .filter((item) => Number.isFinite(item.minute));
+
+  const listMinutes = [...allListMinutes]
     .sort((a, b) => {
       const statusWeight = (status: string) => {
         if (status === "ativo agora") return 0;
@@ -1021,34 +1114,28 @@ export default function Home() {
 
   const listDecisionLabel = getSemaphoreLabel(listDecisionScore);
 
-  const mentorListMinutes = new Set(listMinutes.map((item) => item.minute));
+  const mentorListMinutes = new Set(allListMinutes.map((item) => item.minute));
   const hasActivePreWhitePuller = relevantPullers.length > 0;
 
   const calculatorWhiteGroups = recentWhiteSpins
-    .slice(-8)
+    .slice(-10)
     .flatMap((_, startIndex, source) => {
-      const groups: Array<typeof source> = [];
+      const group = source.slice(startIndex, startIndex + 3);
 
-      [2, 3, 4].forEach((size) => {
-        const group = source.slice(startIndex, startIndex + size);
+      if (group.length !== 3) return [];
 
-        if (group.length !== size) return;
+      const firstTime = new Date(group[0]?.createdAt ?? "").getTime();
+      const lastTime = new Date(
+        group[group.length - 1]?.createdAt ?? "",
+      ).getTime();
 
-        const firstTime = new Date(group[0]?.createdAt ?? "").getTime();
-        const lastTime = new Date(
-          group[group.length - 1]?.createdAt ?? "",
-        ).getTime();
+      if (!Number.isFinite(firstTime) || !Number.isFinite(lastTime)) return [];
 
-        if (!Number.isFinite(firstTime) || !Number.isFinite(lastTime)) return;
+      const spanMinutes = Math.round((lastTime - firstTime) / 60000);
 
-        const spanMinutes = Math.round((lastTime - firstTime) / 60000);
+      if (spanMinutes > 15) return [];
 
-        if (spanMinutes <= 15) {
-          groups.push(group);
-        }
-      });
-
-      return groups;
+      return [group];
     })
     .slice(-8);
 
@@ -1062,6 +1149,7 @@ export default function Home() {
       const lastTime = new Date(
         group[group.length - 1]?.createdAt ?? "",
       ).getTime();
+
       const spanMinutes =
         Number.isFinite(firstTime) && Number.isFinite(lastTime)
           ? Math.round((lastTime - firstTime) / 60000)
@@ -1069,20 +1157,34 @@ export default function Home() {
 
       const sum = minutes.reduce((acc, minute) => acc + minute, 0);
       const normalized = normalizeWhiteCalcMinute(sum);
+      const distance = getMinuteDistanceFromNow(
+        normalized.minute,
+        currentMinute,
+      );
+      const projectedHour = getProjectedHourForMinute(
+        normalized.minute,
+        currentMinute,
+        currentHour,
+      );
+
       const inMentorList = mentorListMinutes.has(normalized.minute);
       const status = getCalculatorStatus(inMentorList, hasActivePreWhitePuller);
 
       return {
         id: `grupo-${index}-${minutes.join("-")}`,
-        type: "Grupo de brancos",
-        title: `Brancos dentro de ${spanMinutes} min`,
+        type: "Grupo de 3 brancos",
+        title: `3 brancos dentro de ${spanMinutes} min`,
         source: group.map((spin) => fmtTime(spin.createdAt)).join(" • "),
         calculation: `${minutes.join(" + ")} = ${sum}`,
         normalization: normalized.formula,
         targetMinute: normalized.minute,
+        projectedHour,
+        distance,
+        minuteLabel: getCalculatorMinuteLabel(distance),
         inMentorList,
         hasPuller: hasActivePreWhitePuller,
         status,
+        priorityTime: lastTime,
       };
     })
     .filter((row) => Number.isFinite(row.targetMinute));
@@ -1101,20 +1203,44 @@ export default function Home() {
       const nextNumber = Number(nextSpin?.number);
       const whiteMinute = getMinuteFromIso(spin.createdAt);
 
+      const previousIsWhite =
+        previousSpin?.color === "white" || previousNumber === 0;
+
+      const nextIsWhite = nextSpin?.color === "white" || nextNumber === 0;
+
       if (
         !previousSpin ||
         !nextSpin ||
         whiteMinute === null ||
         !Number.isFinite(previousNumber) ||
-        !Number.isFinite(nextNumber)
+        !Number.isFinite(nextNumber) ||
+        previousIsWhite ||
+        nextIsWhite
       ) {
         return null;
       }
 
       const sum = previousNumber + whiteMinute + nextNumber;
       const normalized = normalizeWhiteCalcMinute(sum);
+      const distance = getMinuteDistanceFromNow(
+        normalized.minute,
+        currentMinute,
+      );
+      const projectedHour = getProjectedHourForMinute(
+        normalized.minute,
+        currentMinute,
+        currentHour,
+      );
+
       const inMentorList = mentorListMinutes.has(normalized.minute);
-      const status = getCalculatorStatus(inMentorList, hasActivePreWhitePuller);
+      const hasSpecificPuller =
+        (pullerCounts[previousNumber] ?? 0) >= 2 ||
+        relevantPullers.some((item) => item.number === previousNumber);
+
+      const status = getCalculatorStatus(
+        inMentorList,
+        hasSpecificPuller || hasActivePreWhitePuller,
+      );
 
       return {
         id: `confirmado-${spin.id}`,
@@ -1126,13 +1252,17 @@ export default function Home() {
         calculation: `${previousNumber} + ${whiteMinute} + ${nextNumber} = ${sum}`,
         normalization: normalized.formula,
         targetMinute: normalized.minute,
+        projectedHour,
+        distance,
+        minuteLabel: getCalculatorMinuteLabel(distance),
         inMentorList,
-        hasPuller: hasActivePreWhitePuller,
+        hasPuller: hasSpecificPuller || hasActivePreWhitePuller,
         status,
+        priorityTime: new Date(spin.createdAt).getTime(),
       };
     })
     .filter(Boolean)
-    .slice(-8) as Array<{
+    .slice(-10) as Array<{
     id: string;
     type: string;
     title: string;
@@ -1140,6 +1270,9 @@ export default function Home() {
     calculation: string;
     normalization: string;
     targetMinute: number;
+    projectedHour: number | null;
+    distance: number;
+    minuteLabel: string;
     inMentorList: boolean;
     hasPuller: boolean;
     status: {
@@ -1148,12 +1281,11 @@ export default function Home() {
       accent: "default" | "gold" | "green" | "red" | "blue" | "white";
       className: string;
     };
+    priorityTime: number;
   }>;
 
-  const whiteCalculatorRows = [
-    ...calculatorGroupRows,
-    ...calculatorConfirmedRows,
-  ]
+  const calculatorRowsRaw = [...calculatorGroupRows, ...calculatorConfirmedRows]
+    .filter((row) => row.distance <= 45)
     .sort((a, b) => {
       const strength = (row: any) => {
         if (row.inMentorList && row.hasPuller) return 0;
@@ -1165,25 +1297,60 @@ export default function Home() {
 
       if (diff !== 0) return diff;
 
-      return a.targetMinute - b.targetMinute;
-    })
-    .slice(0, 12);
+      if (a.distance !== b.distance) return a.distance - b.distance;
+
+      return b.priorityTime - a.priorityTime;
+    });
+
+  const calculatorUniqueMap = new Map<
+    string,
+    (typeof calculatorRowsRaw)[number]
+  >();
+
+  calculatorRowsRaw.forEach((row) => {
+    const key = `${row.type}-${row.targetMinute}`;
+
+    if (!calculatorUniqueMap.has(key)) {
+      calculatorUniqueMap.set(key, row);
+    }
+  });
+
+  const whiteCalculatorRows = Array.from(calculatorUniqueMap.values()).slice(
+    0,
+    12,
+  );
 
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
+  const activeGreenSignal = statusAny?.activeGreenSignal;
 
   const currentGreenValidation = {
-    active: panelScore >= 75,
-    score: panelScore,
-    startedAt: fmtDateTime(currentNow),
+    active: Boolean(activeGreenSignal?.active),
+    score: toNumber(activeGreenSignal?.score, panelScore),
+    startedAt: activeGreenSignal?.startedAt
+      ? fmtDateTime(activeGreenSignal.startedAt)
+      : fmtDateTime(currentNow),
     window: `até ${GREEN_VALIDATION_HOUSES} casas`,
-    status:
-      panelScore >= 75
-        ? "verde ativo — aguardando validação"
-        : "sem verde ativo no momento",
+    currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
+    housesLeft: toNumber(
+      activeGreenSignal?.housesLeft,
+      GREEN_VALIDATION_HOUSES,
+    ),
+    status: activeGreenSignal?.status ?? "sem verde ativo no momento",
     reasons: [
-      getSemaphoreLabel(panelScore),
+      activeGreenSignal?.reason ?? getSemaphoreLabel(panelScore),
+      `Casa atual: ${toNumber(
+        activeGreenSignal?.currentHouse,
+        0,
+      )} de ${GREEN_VALIDATION_HOUSES}`,
+      `Faltam: ${toNumber(
+        activeGreenSignal?.housesLeft,
+        GREEN_VALIDATION_HOUSES,
+      )} casas`,
       `Ausência: ${currentAbsence} giros`,
-      `Quadrante: ${currentQuadrant}`,
+      `Quadrante: ${activeGreenSignal?.quadrant ?? currentQuadrant}`,
+      `Cérebro: ${brainStatusLabel}`,
+      `Modo: ${brainMode}`,
+      `Mercado: ${brainMarketMode}`,
       `Lista ativa: ${
         activeListItem
           ? `${String(activeListItem.projectedHour).padStart(2, "0")}:${String(
@@ -1215,6 +1382,8 @@ export default function Home() {
           .map((item) => `${item.number} (${item.count}x)`)
           .join(", ")}`
       : "Nenhuma pedra antecedeu o branco 2x ou mais nas últimas 3h",
+    `Cérebro: ${brainStatusLabel} • ${brainScore}/100 • confiança ${brainConfidence}/100`,
+    `Modo de mercado: ${brainMarketMode}`,
     `Hora atual ${currentHour ?? "—"}h em leitura: ${hourTemperature}`,
     `Próxima hora ${nextHour ?? "—"}h: ${nextHourProgression}`,
     `Minuto atual ${currentMinute ?? "—"} em leitura: ${minuteTemperature}`,
@@ -1271,17 +1440,21 @@ export default function Home() {
                   </p>
 
                   <p className="text-[11px] text-muted-foreground mt-1 font-mono uppercase tracking-widest">
-                    Semáforo • Lista B35AL • Calculadora • Cérebro • Histórico
-                    300 • Horário de Brasília • Monitoramento 24h
+                    Semáforo • Cérebro Adaptativo • Lista B35AL • Calculadora •
+                    Histórico 300 • Horário de Brasília • Monitoramento 24h
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-yellow-300 shadow-[0_0_18px_rgba(234,179,8,0.18)]">
-                      Premium v4.4
+                      Premium v5.1
                     </span>
 
                     <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-green-300">
                       Betou VIP
+                    </span>
+
+                    <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-blue-300">
+                      Cérebro Adaptativo
                     </span>
 
                     <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-muted-foreground">
@@ -1289,7 +1462,7 @@ export default function Home() {
                     </span>
 
                     <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-blue-300">
-                      Calculadora do Branco
+                      Auditoria +3 casas
                     </span>
                   </div>
                 </div>
@@ -1321,10 +1494,10 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Total de giros"
-                  value={fmtNumber(status?.totalSpins)}
-                  detail="armazenados"
-                  accent="gold"
+                  label="Cérebro"
+                  value={brainStatusLabel}
+                  detail={`${brainScore}/100 • ${brainMode}`}
+                  accent={brainAccent as any}
                 />
 
                 <PremiumMiniCard
@@ -1352,6 +1525,10 @@ export default function Home() {
 
                 <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-yellow-300">
                   Ao vivo: {LIVE_HISTORY_LIMIT} giros
+                </span>
+
+                <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
+                  Mercado: {brainMarketMode}
                 </span>
 
                 <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-green-300">
@@ -1512,10 +1689,11 @@ export default function Home() {
                     </h2>
 
                     <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-2xl">
-                      {getMarketTemperature(panelScore)}. A leitura junta
-                      ausência, frequência, Lista B35AL, puxadores pré-branco
-                      das últimas 3h, quadrante, minuto atual e comportamento
-                      histórico.
+                      {getMarketTemperature(panelScore)}. O semáforo agora
+                      recebe influência do Cérebro Adaptativo, cruzando
+                      ausência, frequência, Lista B35AL, puxadores pré-branco,
+                      quadrante, mercado atual, auditoria de verdes e
+                      aprendizado recente.
                     </p>
                   </div>
 
@@ -1529,6 +1707,106 @@ export default function Home() {
                     </div>
 
                     <div className="text-xs text-muted-foreground">/100</div>
+                  </div>
+                </div>
+
+                {currentGreenValidation.active && (
+                  <div className="mt-5 rounded-3xl border border-green-500/35 bg-green-500/15 p-4 shadow-[0_0_35px_rgba(34,197,94,0.18)]">
+                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                      <div>
+                        <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-green-300">
+                          Verde ativo em validação
+                        </div>
+
+                        <div className="mt-1 text-2xl font-black font-mono text-green-300">
+                          🟢 CASA {currentGreenValidation.currentHouse}/
+                          {GREEN_VALIDATION_HOUSES}
+                        </div>
+
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {currentGreenValidation.status}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 min-w-[260px]">
+                        <PremiumMiniCard
+                          label="Casa atual"
+                          value={`${currentGreenValidation.currentHouse}/${GREEN_VALIDATION_HOUSES}`}
+                          detail={
+                            currentGreenValidation.currentHouse === 0
+                              ? "aguardando casa 1"
+                              : `validando casa ${currentGreenValidation.currentHouse}`
+                          }
+                          accent="blue"
+                        />
+
+                        <PremiumMiniCard
+                          label="Restam"
+                          value={`${currentGreenValidation.housesLeft}`}
+                          detail="casas para fechar"
+                          accent="gold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-5 rounded-3xl border border-blue-500/30 bg-blue-500/10 p-4 shadow-[0_0_35px_rgba(59,130,246,0.12)]">
+                  <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-blue-300">
+                        Cérebro Adaptativo
+                      </div>
+
+                      <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
+                        🧠 {brainStatusLabel}
+                      </div>
+
+                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        Modo:{" "}
+                        <span className="text-yellow-300">{brainMode}</span> •
+                        Mercado:{" "}
+                        <span className="text-blue-300">{brainMarketMode}</span>
+                      </div>
+
+                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                        {brainShouldHold
+                          ? "O cérebro está segurando o verde porque a confirmação recente ainda está fraca."
+                          : brainShouldRelaxRules
+                            ? "O cérebro autorizou flexibilizar a regra fixa porque o mercado mudou e existe confluência adaptativa."
+                            : "O cérebro está influenciando o semáforo sem soltar verde falso."}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+                      <PremiumMiniCard
+                        label="Cérebro"
+                        value={`${brainScore}/100`}
+                        detail="leitura adaptativa"
+                        accent={brainAccent as any}
+                      />
+
+                      <PremiumMiniCard
+                        label="Confiança"
+                        value={`${brainConfidence}/100`}
+                        detail="segurança da leitura"
+                        accent="blue"
+                      />
+
+                      <PremiumMiniCard
+                        label="Score final"
+                        value={`${panelScore}/100`}
+                        detail="impacto no semáforo"
+                        accent="gold"
+                      />
+
+                      <PremiumMiniCard
+                        label="Aprendizado"
+                        value={`${brainLearningScore}/100`}
+                        detail="auditoria verde"
+                        accent="green"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1559,6 +1837,20 @@ export default function Home() {
                   value={fmtPercent(overallWhitePercent)}
                   detail={`${fmtNumber(whiteCount)} brancos`}
                   accent="white"
+                />
+
+                <PremiumMiniCard
+                  label="Modo cérebro"
+                  value={brainMode}
+                  detail={brainStatusLabel}
+                  accent={brainAccent as any}
+                />
+
+                <PremiumMiniCard
+                  label="Mercado"
+                  value={brainMarketMode}
+                  detail={`${brainConfidence}/100 confiança`}
+                  accent="blue"
                 />
 
                 <PremiumMiniCard
@@ -1684,7 +1976,7 @@ export default function Home() {
                   <CardContent className="p-5 flex flex-col justify-between h-full min-h-[150px]">
                     <div className="flex items-center justify-between mb-2">
                       <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
-                        Índice Estatístico
+                        Índice Adaptativo
                       </p>
                       <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
                         B35AL
@@ -1757,12 +2049,69 @@ export default function Home() {
                 </div>
               </div>
 
+              <Card className="border-blue-500/20 bg-gradient-to-br from-[#071018] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(59,130,246,0.10)] rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-blue-500/20">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-blue-300 font-mono flex items-center justify-between">
+                    <span>Cérebro Adaptativo — Influência no Semáforo</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {brainStatusLabel}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <PremiumMiniCard
+                      label="Cérebro"
+                      value={`${brainScore}/100`}
+                      detail={brainMode}
+                      accent={brainAccent as any}
+                    />
+
+                    <PremiumMiniCard
+                      label="Confiança"
+                      value={`${brainConfidence}/100`}
+                      detail="segurança"
+                      accent="blue"
+                    />
+
+                    <PremiumMiniCard
+                      label="Aprendizado"
+                      value={`${brainLearningScore}/100`}
+                      detail="auditoria"
+                      accent="green"
+                    />
+
+                    <PremiumMiniCard
+                      label="Mercado"
+                      value={brainMarketMode}
+                      detail="modo atual"
+                      accent="gold"
+                    />
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {(brainReasons.length > 0
+                      ? brainReasons.slice(0, 6)
+                      : analysisReasons.slice(0, 6)
+                    ).map((reason: string, index: number) => (
+                      <div
+                        key={`${reason}-${index}`}
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      >
+                        <span className="text-blue-300">●</span> {reason}
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+
               <Card className="border-yellow-500/20 bg-gradient-to-br from-[#0d0d0f] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(234,179,8,0.08)] rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
                     <span>Histórico Ao Vivo — Últimos 300 Giros</span>
                     <span className="text-[10px] text-muted-foreground">
-                      número • hora • minuto
+                      número • hora:minuto:segundo • minuto
                     </span>
                   </CardTitle>
                 </CardHeader>
@@ -1795,7 +2144,7 @@ export default function Home() {
                           </div>
 
                           <span className="text-[8px] leading-none font-mono text-muted-foreground">
-                            {fmtTime(spin.createdAt).slice(0, 5)}
+                            {fmtTime(spin.createdAt)}
                           </span>
 
                           <span className="text-[8px] leading-none font-mono text-yellow-300">
@@ -2051,10 +2400,10 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Validação verde"
-                    value={`+${GREEN_VALIDATION_HOUSES} casas`}
-                    detail="auditoria ativa"
-                    accent="green"
+                    label="Cérebro"
+                    value={brainMode}
+                    detail={brainStatusLabel}
+                    accent={brainAccent as any}
                   />
                 </div>
 
@@ -2065,8 +2414,9 @@ export default function Home() {
 
                   <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                     Histórico 10K encontra o horário quente. O horário atual
-                    aproxima a faixa. O mercado ao vivo de 300 giros e os
-                    puxadores pré-branco de 3h liberam ou seguram a força.
+                    aproxima a faixa. O mercado ao vivo de 300 giros, o cérebro
+                    adaptativo e os puxadores pré-branco de 3h liberam ou
+                    seguram a força.
                   </p>
                 </div>
               </CardContent>
@@ -2153,8 +2503,8 @@ export default function Home() {
 
                       <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
                         Distância do minuto atual: {item.distance} min. A lista
-                        marca observação; a força final depende do fluxo ao
-                        vivo.
+                        marca observação; a força final depende do fluxo ao vivo
+                        e da influência do cérebro.
                       </p>
                     </div>
                   ))}
@@ -2191,7 +2541,7 @@ export default function Home() {
                   <PremiumMiniCard
                     label="Cálculos gerados"
                     value={fmtNumber(whiteCalculatorRows.length)}
-                    detail="lista interna"
+                    detail="lista interna sem duplicar"
                     accent="gold"
                   />
 
@@ -2203,23 +2553,16 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Puxadores 3h"
-                    value={fmtNumber(relevantPullers.length)}
-                    detail={
-                      relevantPullers.length > 0
-                        ? relevantPullers
-                            .slice(0, 3)
-                            .map((item) => `${item.number} (${item.count}x)`)
-                            .join(", ")
-                        : "sem puxador ativo"
-                    }
-                    accent={relevantPullers.length > 0 ? "green" : "default"}
+                    label="Cérebro"
+                    value={`${brainScore}/100`}
+                    detail={brainStatusLabel}
+                    accent={brainAccent as any}
                   />
 
                   <PremiumMiniCard
                     label="Lista B35AL"
-                    value={fmtNumber(listMinutes.length)}
-                    detail="minutos monitorados"
+                    value={fmtNumber(allListMinutes.length)}
+                    detail="minutos analisados"
                     accent="blue"
                   />
                 </div>
@@ -2231,7 +2574,7 @@ export default function Home() {
 
                   <div className="mt-3 flex flex-col gap-2 text-[11px] text-muted-foreground leading-relaxed">
                     <div>
-                      <span className="text-yellow-300">1.</span> Grupo de
+                      <span className="text-yellow-300">1.</span> Grupo de 3
                       brancos dentro de 15 minutos: soma os minutos e normaliza.
                     </div>
 
@@ -2241,8 +2584,18 @@ export default function Home() {
                     </div>
 
                     <div>
+                      <span className="text-red-300">Filtro novo:</span> branco
+                      duplo/triplo não entra como pedra antes ou depois.
+                    </div>
+
+                    <div>
                       <span className="text-green-300">Verde:</span> cálculo +
-                      Lista B35AL + puxador pré-branco 3h.
+                      Lista B35AL + puxador pré-branco 3h + cérebro adaptativo.
+                    </div>
+
+                    <div>
+                      <span className="text-blue-300">Filtro:</span> prioriza
+                      minuto atual/próximo e remove cálculo duplicado.
                     </div>
                   </div>
                 </div>
@@ -2254,7 +2607,7 @@ export default function Home() {
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
                   <span>Lista gerada pela Calculadora</span>
                   <span className="text-yellow-300">
-                    Progressão + Lista + Puxador
+                    Progressão + Lista + Puxador + Cérebro
                   </span>
                 </CardTitle>
               </CardHeader>
@@ -2278,6 +2631,19 @@ export default function Home() {
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
                             {row.status.emoji} {row.status.label}
+                          </div>
+
+                          <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                            {row.projectedHour !== null
+                              ? `${String(row.projectedHour).padStart(
+                                  2,
+                                  "0",
+                                )}:${String(row.targetMinute).padStart(2, "0")}`
+                              : `minuto ${String(row.targetMinute).padStart(
+                                  2,
+                                  "0",
+                                )}`}{" "}
+                            • {row.minuteLabel} • {row.distance} min
                           </div>
                         </div>
 
@@ -2331,9 +2697,10 @@ export default function Home() {
                       </div>
 
                       <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
-                        A força verde só aparece quando o minuto calculado bate
-                        com a Lista B35AL e existe puxador pré-branco ativo nas
-                        últimas 3h.
+                        A força verde só aparece quando o minuto calculado cruza
+                        com a Lista B35AL e existe puxador pré-branco ativo. O
+                        cérebro ajuda a segurar ou flexibilizar conforme o
+                        mercado.
                       </p>
                     </div>
                   ))}
@@ -2342,7 +2709,8 @@ export default function Home() {
                     <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
                       CALCULADORA AGUARDANDO DADOS. É NECESSÁRIO HISTÓRICO AO
                       VIVO COM BRANCOS, PEDRA ANTES E PEDRA DEPOIS PARA GERAR A
-                      LISTA.
+                      LISTA. BRANCO DUPLO/TRIPLO NÃO ENTRA COMO PEDRA ANTES OU
+                      DEPOIS NO CÁLCULO CONFIRMADO.
                     </div>
                   )}
                 </div>
@@ -2498,20 +2866,21 @@ export default function Home() {
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
-                  {getMarketTemperature(panelScore)}
+                  {brainStatusLabel}
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
                   O cérebro cruza Lista B35AL, horário atual, progressão para a
-                  próxima hora, histórico, mercado ao vivo de 300 giros e
-                  puxadores pré-branco das últimas 3h.
+                  próxima hora, histórico, mercado ao vivo de 300 giros,
+                  puxadores pré-branco das últimas 3h, auditoria verde e modo de
+                  mercado.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   <PremiumMiniCard
-                    label="Score"
+                    label="Score final"
                     value={`${panelScore}/100`}
-                    detail={getSemaphoreLabel(panelScore)}
+                    detail="semáforo com inteligência"
                     accent={
                       panelScore >= 75
                         ? "green"
@@ -2522,31 +2891,54 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Lista ativa"
-                    value={activeListItem ? activeListItem.status : "—"}
-                    detail={
-                      activeListItem
-                        ? `${String(activeListItem.projectedHour).padStart(
-                            2,
-                            "0",
-                          )}:${String(activeListItem.minute).padStart(2, "0")}`
-                        : "sem faixa"
-                    }
-                    accent={activeListItem ? "gold" : "default"}
+                    label="Modo cérebro"
+                    value={brainMode}
+                    detail={brainStatusLabel}
+                    accent={brainAccent as any}
                   />
 
                   <PremiumMiniCard
-                    label="Próxima hora"
-                    value={`${nextHour ?? "—"}h`}
-                    detail={nextHourProgression}
+                    label="Mercado"
+                    value={brainMarketMode}
+                    detail="contexto atual"
                     accent="blue"
                   />
 
                   <PremiumMiniCard
-                    label="Validação verde"
-                    value={`+${GREEN_VALIDATION_HOUSES}`}
-                    detail="casas"
+                    label="Aprendizado"
+                    value={`${brainLearningScore}/100`}
+                    detail="base da auditoria verde"
                     accent="green"
+                  />
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <PremiumMiniCard
+                    label="Cérebro"
+                    value={`${brainScore}/100`}
+                    detail="leitura de contexto"
+                    accent={brainAccent as any}
+                  />
+
+                  <PremiumMiniCard
+                    label="Confiança"
+                    value={`${brainConfidence}/100`}
+                    detail="qualidade da decisão"
+                    accent="blue"
+                  />
+
+                  <PremiumMiniCard
+                    label="Flexibiliza regra"
+                    value={brainShouldRelaxRules ? "SIM" : "NÃO"}
+                    detail="não fica preso a uma estratégia"
+                    accent={brainShouldRelaxRules ? "green" : "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Segura entrada"
+                    value={brainShouldHold ? "SIM" : "NÃO"}
+                    detail="evita verde falso"
+                    accent={brainShouldHold ? "red" : "green"}
                   />
                 </div>
               </CardContent>
@@ -2598,18 +2990,21 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                    Explicação da leitura
+                <div className="mt-4 rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-blue-300">
+                    Explicação do Cérebro Adaptativo
                   </div>
 
                   <div className="mt-3 flex flex-col gap-2">
-                    {analysisReasons.map((reason, index) => (
+                    {(brainReasons.length > 0
+                      ? brainReasons
+                      : analysisReasons
+                    ).map((reason: string, index: number) => (
                       <div
                         key={`${reason}-${index}`}
                         className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
                       >
-                        <span className="text-yellow-300">●</span> {reason}
+                        <span className="text-blue-300">●</span> {reason}
                       </div>
                     ))}
                   </div>
@@ -2699,10 +3094,10 @@ export default function Home() {
               />
 
               <PremiumMiniCard
-                label="Fuso"
-                value="Brasília"
-                detail="America/Sao_Paulo"
-                accent="default"
+                label="Cérebro"
+                value={`${brainScore}/100`}
+                detail={brainStatusLabel}
+                accent={brainAccent as any}
               />
             </div>
 
@@ -2710,7 +3105,7 @@ export default function Home() {
               <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between gap-3">
                   <span>
-                    Histórico 10K — horário, minuto, quadrante e distância
+                    Histórico 10K — hora completa, quadrante e horário
                   </span>
 
                   <span className="text-yellow-300">
@@ -2719,76 +3114,79 @@ export default function Home() {
                 </CardTitle>
               </CardHeader>
 
-              <CardContent className="p-0">
-                <div className="grid grid-cols-[80px_90px_110px_110px_110px_1fr] gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03] text-[10px] text-muted-foreground font-mono uppercase tracking-widest">
-                  <span>ID</span>
-                  <span>Número</span>
-                  <span>Cor</span>
-                  <span>Minuto</span>
-                  <span>Quadrante</span>
-                  <span>Horário Brasília</span>
-                </div>
+              <CardContent className="p-0 overflow-x-auto">
+                <div className="min-w-[760px]">
+                  <div className="grid grid-cols-[80px_90px_100px_120px_110px_1fr] gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03] text-[10px] text-muted-foreground font-mono uppercase tracking-widest">
+                    <span>ID</span>
+                    <span>Número</span>
+                    <span>Cor</span>
+                    <span>Hora</span>
+                    <span>Quadrante</span>
+                    <span>Horário Brasília</span>
+                  </div>
 
-                <div className="h-[650px] overflow-y-auto custom-scrollbar">
-                  {loadingHistory && historyRows.length === 0 && (
-                    <div className="p-8 text-center text-xs text-muted-foreground font-mono">
-                      CARREGANDO HISTÓRICO...
-                    </div>
-                  )}
-
-                  {historyRows.map((spin) => {
-                    const minute = getMinuteFromIso(spin.createdAt);
-                    const quadrant = getQuadrantFromMinute(minute);
-
-                    return (
-                      <div
-                        key={spin.id}
-                        className="grid grid-cols-[80px_90px_110px_110px_110px_1fr] gap-2 px-4 py-2 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
-                      >
-                        <span className="text-[11px] font-mono text-muted-foreground">
-                          #{spin.id}
-                        </span>
-
-                        <div
-                          className={`h-8 w-8 rounded-lg flex items-center justify-center font-mono text-sm font-black ${getChipColor(
-                            spin.color,
-                          )}`}
-                        >
-                          {spin.number}
-                        </div>
-
-                        <span className="text-[11px] font-mono uppercase text-muted-foreground">
-                          {getColorName(spin.color)}
-                        </span>
-
-                        <span className="text-[11px] font-mono text-foreground">
-                          {minute ?? "—"}
-                        </span>
-
-                        <span className="text-[11px] font-mono text-yellow-300">
-                          {quadrant}
-                        </span>
-
-                        <span className="text-[11px] font-mono text-foreground">
-                          {fmtDateTime(spin.createdAt)}
-                        </span>
+                  <div className="h-[650px] overflow-y-auto custom-scrollbar">
+                    {loadingHistory && historyRows.length === 0 && (
+                      <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                        CARREGANDO HISTÓRICO...
                       </div>
-                    );
-                  })}
+                    )}
 
-                  {!loadingHistory && historyRows.length === 0 && (
-                    <div className="p-8 text-center text-xs text-muted-foreground font-mono">
-                      NENHUM GIRO ENCONTRADO. CONECTE O PAINEL OU IMPORTE UM
-                      HISTÓRICO.
-                    </div>
-                  )}
+                    {historyRows.map((spin) => {
+                      const minute = getMinuteFromIso(spin.createdAt);
+                      const quadrant = getQuadrantFromMinute(minute);
+                      const fullTime = fmtTime(spin.createdAt);
 
-                  {historyUsingFallback && historyRows.length > 0 && (
-                    <div className="p-3 text-center text-[10px] text-yellow-300 font-mono uppercase tracking-widest bg-yellow-500/10 border-t border-yellow-500/20">
-                      Base 10K ainda não retornou a tabela completa. Exibindo os
-                      300 giros ao vivo como fallback.
-                    </div>
-                  )}
+                      return (
+                        <div
+                          key={spin.id}
+                          className="grid grid-cols-[80px_90px_100px_120px_110px_1fr] gap-2 px-4 py-2 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
+                        >
+                          <span className="text-[11px] font-mono text-muted-foreground">
+                            #{spin.id}
+                          </span>
+
+                          <div
+                            className={`h-8 w-8 rounded-lg flex items-center justify-center font-mono text-sm font-black ${getChipColor(
+                              spin.color,
+                            )}`}
+                          >
+                            {spin.number}
+                          </div>
+
+                          <span className="text-[11px] font-mono uppercase text-muted-foreground">
+                            {getColorName(spin.color)}
+                          </span>
+
+                          <span className="text-[11px] font-mono text-blue-300">
+                            {fullTime}
+                          </span>
+
+                          <span className="text-[11px] font-mono text-yellow-300">
+                            {quadrant}
+                          </span>
+
+                          <span className="text-[11px] font-mono text-foreground">
+                            {fmtDateTime(spin.createdAt)}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    {!loadingHistory && historyRows.length === 0 && (
+                      <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                        NENHUM GIRO ENCONTRADO. CONECTE O PAINEL OU IMPORTE UM
+                        HISTÓRICO.
+                      </div>
+                    )}
+
+                    {historyUsingFallback && historyRows.length > 0 && (
+                      <div className="p-3 text-center text-[10px] text-yellow-300 font-mono uppercase tracking-widest bg-yellow-500/10 border-t border-yellow-500/20">
+                        Base 10K ainda não retornou a tabela completa. Exibindo
+                        os 300 giros ao vivo como fallback.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -2828,6 +3226,38 @@ export default function Home() {
                     value={`${currentGreenValidation.score}/100`}
                     detail={currentGreenValidation.window}
                     accent={currentGreenValidation.active ? "green" : "gold"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Cérebro"
+                    value={brainStatusLabel}
+                    detail={`${brainScore}/100 • ${brainMode}`}
+                    accent={brainAccent as any}
+                  />
+
+                  <PremiumMiniCard
+                    label="Mercado"
+                    value={brainMarketMode}
+                    detail={`${brainConfidence}/100 confiança`}
+                    accent="blue"
+                  />
+
+                  <PremiumMiniCard
+                    label="Casa atual"
+                    value={`${currentGreenValidation.currentHouse}/${GREEN_VALIDATION_HOUSES}`}
+                    detail={
+                      currentGreenValidation.currentHouse === 0
+                        ? "aguardando casa 1"
+                        : `validando casa ${currentGreenValidation.currentHouse}`
+                    }
+                    accent={currentGreenValidation.active ? "blue" : "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Casas restantes"
+                    value={`${currentGreenValidation.housesLeft}`}
+                    detail="até fechar a validação"
+                    accent={currentGreenValidation.active ? "gold" : "default"}
                   />
                 </div>
 
@@ -2915,6 +3345,12 @@ export default function Home() {
                             accent="default"
                           />
                         </div>
+
+                        {row.reason && (
+                          <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                            {row.reason}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -2926,10 +3362,9 @@ export default function Home() {
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
                       Ainda não existe histórico salvo de verdes confirmados ou
-                      não confirmados vindo do backend. A tela já está pronta
-                      para receber os registros quando o motor começar a salvar:
-                      horário do verde, score, motivos, casas seguintes e se o
-                      branco confirmou até +{GREEN_VALIDATION_HOUSES}.
+                      não confirmados. Quando o verde ativar, esta tela mostra a
+                      casa atual, as casas restantes e depois registra se
+                      confirmou ou não confirmou até +{GREEN_VALIDATION_HOUSES}.
                     </p>
 
                     <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2991,9 +3426,10 @@ export default function Home() {
               />
 
               <PremiumMiniCard
-                label="Status"
-                value={modules.length > 0 ? "CARREGADO" : "AGUARDANDO"}
-                accent={modules.length > 0 ? "green" : "default"}
+                label="Cérebro"
+                value={`${brainScore}/100`}
+                detail={brainStatusLabel}
+                accent={brainAccent as any}
               />
             </div>
 

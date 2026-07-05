@@ -29,9 +29,793 @@ import { computeB35 } from "../lib/vip-b35";
 
 const router: IRouter = Router();
 
+const GREEN_SCORE_LIMIT = 75;
+const GREEN_VALIDATION_HOUSES = 3;
+
+const GREEN_AUDIT_BASE_LIMIT = 10000;
+const GREEN_AUDIT_OUTPUT_LIMIT = 30;
+const LIVE_PULLERS_WINDOW = 180;
+const BRAIN_CONTEXT_LIMIT = 3000;
+const LIVE_BRAIN_WINDOW = 300;
+
+const TZ = "America/Sao_Paulo";
+
+type SpinRow = typeof spinsTable.$inferSelect;
+
+type RelevantPuller = {
+  number: number;
+  count: number;
+};
+
+type BrainMode = "conservador" | "normal" | "agressivo-controlado";
+
+type MarketMode =
+  | "mercado frio"
+  | "mercado normal"
+  | "mercado aquecido"
+  | "mercado atrasado"
+  | "mercado de retorno"
+  | "mercado de branco agrupado";
+
+type BrainInfluence = {
+  score: number;
+  confidence: number;
+  finalScore: number;
+  learningScore: number;
+  mode: BrainMode;
+  marketMode: MarketMode;
+  shouldRelaxRules: boolean;
+  shouldHold: boolean;
+  reasons: string[];
+};
+
+type GreenScoreState = {
+  score: number;
+  baseScore: number;
+  adaptiveScore: number;
+  reason: string;
+  absence: number;
+  averageGap: number;
+  whitePercent: number;
+  minute: number | null;
+  quadrant: string;
+  relevantPullers: RelevantPuller[];
+  hasRelevantPuller: boolean;
+  hasAbsencePressure: boolean;
+  hasQuadrantPressure: boolean;
+  shouldActivateGreen: boolean;
+  brainInfluence: BrainInfluence;
+};
+
+type GreenAuditRow = {
+  id: string;
+  createdAt: Date;
+  confirmed: boolean;
+  score: number;
+  house: number | null;
+  minute: number | null;
+  quadrant: string;
+  number: number | null;
+  color: string | null;
+  whiteAt: Date | null;
+  whiteNumber: number | null;
+  reason: string;
+};
+
+type ActiveGreenSignal = {
+  active: boolean;
+  id: string | null;
+  startedAt: Date | null;
+  score: number;
+  currentHouse: number;
+  housesLeft: number;
+  status: string;
+  minute: number | null;
+  quadrant: string;
+  reason: string;
+};
+
+const minuteFmt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TZ,
+  minute: "2-digit",
+});
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+
+  if (typeof value === "string") {
+    const parsed = Number(value.replace("%", "").replace(",", ".").trim());
+
+    if (Number.isFinite(parsed)) return parsed;
+  }
+
+  return fallback;
+}
+
+function clampStrength(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function getMinuteFromDate(value?: Date | string | null): number | null {
+  if (!value) return null;
+
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) return null;
+
+  const minute = Number(minuteFmt.format(date));
+
+  return Number.isFinite(minute) ? minute : null;
+}
+
+function getQuadrantFromMinute(minute?: number | null): string {
+  if (minute === null || minute === undefined) return "—";
+  if (minute <= 14) return "Q1";
+  if (minute <= 29) return "Q2";
+  if (minute <= 44) return "Q3";
+  return "Q4";
+}
+
+function isWhiteSpin(spin?: SpinRow | null): boolean {
+  if (!spin) return false;
+
+  return spin.color === "white" || Number(spin.number) === 0;
+}
+
+function getSpinTime(spin?: SpinRow | null): number {
+  if (!spin?.createdAt) return 0;
+
+  const time = new Date(spin.createdAt).getTime();
+
+  return Number.isFinite(time) ? time : 0;
+}
+
+function sortChronological(rows: SpinRow[]): SpinRow[] {
+  return [...rows].sort((a, b) => {
+    const timeDiff = getSpinTime(a) - getSpinTime(b);
+
+    if (timeDiff !== 0) return timeDiff;
+
+    return Number(a.id) - Number(b.id);
+  });
+}
+
+function computePreWhitePullers(
+  contextSpins: SpinRow[],
+): Record<number, number> {
+  const counts: Record<number, number> = {};
+
+  for (let index = 0; index < contextSpins.length; index += 1) {
+    const spin = contextSpins[index];
+
+    if (!isWhiteSpin(spin)) continue;
+
+    const previousSpin = index > 0 ? contextSpins[index - 1] : null;
+    const previousNumber = Number(previousSpin?.number);
+
+    if (
+      !previousSpin ||
+      !Number.isFinite(previousNumber) ||
+      previousNumber === 0 ||
+      previousSpin.color === "white"
+    ) {
+      continue;
+    }
+
+    counts[previousNumber] = (counts[previousNumber] ?? 0) + 1;
+  }
+
+  return counts;
+}
+
+function computeAbsence(contextSpins: SpinRow[]): number {
+  let absence = 0;
+
+  for (let index = contextSpins.length - 1; index >= 0; index -= 1) {
+    if (isWhiteSpin(contextSpins[index])) break;
+    absence += 1;
+  }
+
+  return absence;
+}
+
+function computeAverageGap(contextSpins: SpinRow[]): number {
+  const gaps: number[] = [];
+  let lastWhiteIndex: number | null = null;
+
+  contextSpins.forEach((spin, index) => {
+    if (!isWhiteSpin(spin)) return;
+
+    if (lastWhiteIndex !== null) {
+      gaps.push(index - lastWhiteIndex);
+    }
+
+    lastWhiteIndex = index;
+  });
+
+  return gaps.length > 0
+    ? gaps.reduce((acc, gap) => acc + gap, 0) / gaps.length
+    : 14;
+}
+
+function computeBrainInfluence(
+  contextSpins: SpinRow[],
+  baseData: {
+    baseScore: number;
+    absence: number;
+    averageGap: number;
+    whitePercent: number;
+    quadrant: string;
+    relevantPullers: RelevantPuller[];
+    hasRelevantPuller: boolean;
+    hasAbsencePressure: boolean;
+    hasQuadrantPressure: boolean;
+  },
+  auditRows: GreenAuditRow[],
+): BrainInfluence {
+  const context = contextSpins.slice(-BRAIN_CONTEXT_LIMIT);
+  const liveContext = contextSpins.slice(-LIVE_BRAIN_WINDOW);
+
+  const recent60 = liveContext.slice(-60);
+  const recent30 = liveContext.slice(-30);
+  const recent15 = liveContext.slice(-15);
+
+  const recent60WhiteCount = recent60.filter(isWhiteSpin).length;
+  const recent30WhiteCount = recent30.filter(isWhiteSpin).length;
+  const recent15WhiteCount = recent15.filter(isWhiteSpin).length;
+
+  const recent60WhitePercent =
+    recent60.length > 0 ? (recent60WhiteCount / recent60.length) * 100 : 0;
+
+  const operationalWhiteCount = context.filter(isWhiteSpin).length;
+  const operationalWhitePercent =
+    context.length > 0 ? (operationalWhiteCount / context.length) * 100 : 0;
+
+  const absenceRatio =
+    baseData.averageGap > 0 ? baseData.absence / baseData.averageGap : 0;
+
+  const whiteCluster =
+    recent15WhiteCount >= 2 ||
+    recent30WhiteCount >= 3 ||
+    recent60WhiteCount >= 5;
+
+  const recentReturn =
+    baseData.absence >= Math.max(8, Math.round(baseData.averageGap * 0.9)) &&
+    baseData.absence <= Math.round(baseData.averageGap * 1.7);
+
+  const delayedMarket =
+    baseData.absence >= Math.max(12, Math.round(baseData.averageGap * 1.25));
+
+  let marketMode: MarketMode = "mercado normal";
+
+  if (whiteCluster) {
+    marketMode = "mercado de branco agrupado";
+  } else if (delayedMarket) {
+    marketMode = "mercado atrasado";
+  } else if (recentReturn) {
+    marketMode = "mercado de retorno";
+  } else if (
+    recent60WhitePercent >= operationalWhitePercent + 1.2 ||
+    recent60WhitePercent >= baseData.whitePercent + 1.2
+  ) {
+    marketMode = "mercado aquecido";
+  } else if (
+    recent60.length >= 40 &&
+    recent60WhiteCount === 0 &&
+    baseData.absence < baseData.averageGap
+  ) {
+    marketMode = "mercado frio";
+  }
+
+  const recentAudit = auditRows.slice(-12);
+  const confirmedAudit = recentAudit.filter((row) => row.confirmed);
+  const auditWinRate =
+    recentAudit.length > 0 ? confirmedAudit.length / recentAudit.length : 0.5;
+
+  const confirmedHouses = confirmedAudit
+    .map((row) => row.house)
+    .filter((house): house is number => typeof house === "number");
+
+  const averageConfirmedHouse =
+    confirmedHouses.length > 0
+      ? confirmedHouses.reduce((acc, house) => acc + house, 0) /
+        confirmedHouses.length
+      : 2;
+
+  const learningScore =
+    recentAudit.length >= 4
+      ? clampStrength(35 + auditWinRate * 55 + (3 - averageConfirmedHouse) * 5)
+      : 55;
+
+  const pullerLearningBoost =
+    baseData.hasRelevantPuller && learningScore >= 55 ? 12 : 0;
+
+  const marketBoost =
+    marketMode === "mercado de branco agrupado"
+      ? 13
+      : marketMode === "mercado atrasado"
+        ? 12
+        : marketMode === "mercado de retorno"
+          ? 10
+          : marketMode === "mercado aquecido"
+            ? 8
+            : marketMode === "mercado frio"
+              ? -12
+              : 0;
+
+  const pressureBoost =
+    baseData.hasAbsencePressure && baseData.hasQuadrantPressure
+      ? 12
+      : baseData.hasAbsencePressure || baseData.hasQuadrantPressure
+        ? 7
+        : 0;
+
+  const historicalBaseBoost =
+    context.length >= 1000 && operationalWhitePercent > 0
+      ? clampStrength(
+          (operationalWhitePercent / Math.max(baseData.whitePercent || 1, 1)) *
+            10,
+        )
+      : 0;
+
+  const contextScore = clampStrength(
+    baseData.baseScore * 0.48 +
+      learningScore * 0.22 +
+      pullerLearningBoost +
+      marketBoost +
+      pressureBoost +
+      Math.min(8, baseData.relevantPullers.length * 2) +
+      Math.min(6, historicalBaseBoost),
+  );
+
+  const confidence = clampStrength(
+    45 +
+      Math.min(25, context.length / 120) +
+      Math.min(10, liveContext.length / 30) +
+      Math.min(15, recentAudit.length * 2) +
+      (baseData.hasRelevantPuller ? 10 : 0) +
+      (baseData.hasAbsencePressure ? 5 : 0),
+  );
+
+  let mode: BrainMode = "normal";
+
+  if (
+    learningScore >= 62 &&
+    confidence >= 62 &&
+    baseData.hasRelevantPuller &&
+    marketMode !== "mercado frio"
+  ) {
+    mode = "agressivo-controlado";
+  }
+
+  if (
+    learningScore <= 42 ||
+    marketMode === "mercado frio" ||
+    (!baseData.hasRelevantPuller && !baseData.hasAbsencePressure)
+  ) {
+    mode = "conservador";
+  }
+
+  const shouldHold =
+    mode === "conservador" &&
+    learningScore <= 45 &&
+    !baseData.hasAbsencePressure &&
+    !baseData.hasQuadrantPressure;
+
+  const shouldRelaxRules =
+    mode === "agressivo-controlado" &&
+    contextScore >= 68 &&
+    confidence >= 60 &&
+    baseData.hasRelevantPuller &&
+    !shouldHold;
+
+  const finalScore = clampStrength(
+    baseData.baseScore * 0.58 + contextScore * 0.28 + learningScore * 0.14,
+  );
+
+  const reasons = [
+    `modo ${mode}`,
+    `mercado ${marketMode}`,
+    `cérebro ${contextScore}/100`,
+    `confiança ${confidence}/100`,
+    `aprendizado ${learningScore}/100`,
+    `base operacional ${context.length} giros`,
+    `janela viva ${liveContext.length} giros`,
+    `brancos base operacional ${operationalWhiteCount} (${operationalWhitePercent.toFixed(2)}%)`,
+    `brancos 15/30/60 giros: ${recent15WhiteCount}/${recent30WhiteCount}/${recent60WhiteCount}`,
+    `winrate auditoria ${
+      recentAudit.length > 0
+        ? `${Math.round(auditWinRate * 100)}% em ${recentAudit.length}`
+        : "sem base suficiente"
+    }`,
+  ];
+
+  if (shouldRelaxRules) {
+    reasons.push("cérebro autorizou flexibilizar regra fixa");
+  }
+
+  if (shouldHold) {
+    reasons.push("cérebro segurou entrada por baixa confirmação recente");
+  }
+
+  return {
+    score: contextScore,
+    confidence,
+    finalScore,
+    learningScore,
+    mode,
+    marketMode,
+    shouldRelaxRules,
+    shouldHold,
+    reasons,
+  };
+}
+
+function computeGreenScore(
+  contextSpins: SpinRow[],
+  auditRows: GreenAuditRow[] = [],
+): GreenScoreState {
+  if (contextSpins.length < 20) {
+    const brainInfluence: BrainInfluence = {
+      score: 0,
+      confidence: 0,
+      finalScore: 0,
+      learningScore: 0,
+      mode: "conservador",
+      marketMode: "mercado frio",
+      shouldRelaxRules: false,
+      shouldHold: true,
+      reasons: ["base pequena para o cérebro adaptar"],
+    };
+
+    return {
+      score: 0,
+      baseScore: 0,
+      adaptiveScore: 0,
+      reason: "Base pequena para auditar verde",
+      absence: 0,
+      averageGap: 14,
+      whitePercent: 0,
+      minute: null,
+      quadrant: "—",
+      relevantPullers: [],
+      hasRelevantPuller: false,
+      hasAbsencePressure: false,
+      hasQuadrantPressure: false,
+      shouldActivateGreen: false,
+      brainInfluence,
+    };
+  }
+
+  const totalSpins = contextSpins.length;
+  const whiteCount = contextSpins.filter(isWhiteSpin).length;
+  const whitePercent = totalSpins > 0 ? (whiteCount / totalSpins) * 100 : 0;
+
+  const absence = computeAbsence(contextSpins);
+  const averageGap = computeAverageGap(contextSpins);
+
+  const absenceRatio = averageGap > 0 ? absence / averageGap : 0;
+  const absenceScore = clampStrength(30 + absenceRatio * 35);
+
+  const frequencyScore =
+    whitePercent > 0
+      ? clampStrength(35 + (whitePercent / (100 / 15)) * 30)
+      : 35;
+
+  const recentWindow = contextSpins.slice(-LIVE_PULLERS_WINDOW);
+  const pullerCounts = computePreWhitePullers(recentWindow);
+
+  const relevantPullers = Object.entries(pullerCounts)
+    .map(([number, count]) => ({
+      number: Number(number),
+      count,
+    }))
+    .filter((item) => item.count >= 2)
+    .sort((a, b) => b.count - a.count);
+
+  const pullerScore =
+    relevantPullers.length > 0
+      ? clampStrength(45 + relevantPullers.length * 15)
+      : 20;
+
+  const lastSpin = contextSpins[contextSpins.length - 1];
+  const minute = getMinuteFromDate(lastSpin?.createdAt);
+  const quadrant = getQuadrantFromMinute(minute);
+
+  const hasRelevantPuller = relevantPullers.length > 0;
+  const hasAbsencePressure = absenceRatio >= 0.9 || absence >= 8;
+  const hasQuadrantPressure = quadrant === "Q2" || quadrant === "Q3";
+
+  const quadrantScore =
+    quadrant === "Q2" || quadrant === "Q3"
+      ? 66
+      : quadrant === "Q1" || quadrant === "Q4"
+        ? 56
+        : 45;
+
+  const baseScore = clampStrength(
+    absenceScore * 0.4 +
+      frequencyScore * 0.22 +
+      pullerScore * 0.25 +
+      quadrantScore * 0.13,
+  );
+
+  const brainInfluence = computeBrainInfluence(
+    contextSpins,
+    {
+      baseScore,
+      absence,
+      averageGap,
+      whitePercent,
+      quadrant,
+      relevantPullers,
+      hasRelevantPuller,
+      hasAbsencePressure,
+      hasQuadrantPressure,
+    },
+    auditRows,
+  );
+
+  const adaptiveScore = brainInfluence.finalScore;
+
+  const strictGreen =
+    baseScore >= GREEN_SCORE_LIMIT &&
+    hasRelevantPuller &&
+    (hasAbsencePressure || hasQuadrantPressure);
+
+  const adaptiveGreen =
+    adaptiveScore >= 74 &&
+    hasRelevantPuller &&
+    !brainInfluence.shouldHold &&
+    (hasAbsencePressure ||
+      hasQuadrantPressure ||
+      brainInfluence.shouldRelaxRules);
+
+  const premiumGreen =
+    adaptiveScore >= 86 &&
+    brainInfluence.confidence >= 70 &&
+    !brainInfluence.shouldHold &&
+    (hasRelevantPuller || hasAbsencePressure) &&
+    (hasQuadrantPressure || brainInfluence.marketMode !== "mercado frio");
+
+  const shouldActivateGreen = strictGreen || adaptiveGreen || premiumGreen;
+
+  const reasonParts = [
+    `score base ${baseScore}`,
+    `score adaptativo ${adaptiveScore}`,
+    `cérebro ${brainInfluence.score}`,
+    `modo ${brainInfluence.mode}`,
+    `mercado ${brainInfluence.marketMode}`,
+    `ausência ${absence}`,
+    `média ${averageGap.toFixed(1)}`,
+    `freq. branco ${whitePercent.toFixed(2)}%`,
+    `quadrante ${quadrant}`,
+  ];
+
+  if (relevantPullers.length > 0) {
+    reasonParts.push(
+      `puxadores ${relevantPullers
+        .slice(0, 4)
+        .map((item) => `${item.number}(${item.count}x)`)
+        .join(", ")}`,
+    );
+  } else {
+    reasonParts.push("sem puxador 2x");
+  }
+
+  if (strictGreen) {
+    reasonParts.push("verde real autorizado por regra base");
+  } else if (adaptiveGreen) {
+    reasonParts.push("verde real autorizado pelo cérebro adaptativo");
+  } else if (premiumGreen) {
+    reasonParts.push("verde premium autorizado pelo cérebro");
+  } else {
+    reasonParts.push("verde bloqueado pelo cérebro/sem confluência suficiente");
+  }
+
+  return {
+    score: adaptiveScore,
+    baseScore,
+    adaptiveScore,
+    reason: [...reasonParts, ...brainInfluence.reasons].join(" • "),
+    absence,
+    averageGap,
+    whitePercent,
+    minute,
+    quadrant,
+    relevantPullers,
+    hasRelevantPuller,
+    hasAbsencePressure,
+    hasQuadrantPressure,
+    shouldActivateGreen,
+    brainInfluence,
+  };
+}
+
+async function computeGreenAuditState(): Promise<{
+  greenAudit: GreenAuditRow[];
+  activeGreenSignal: ActiveGreenSignal;
+  brainInfluence: BrainInfluence;
+}> {
+  const rows = await db
+    .select()
+    .from(spinsTable)
+    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
+    .limit(GREEN_AUDIT_BASE_LIMIT);
+
+  const chronological = sortChronological(rows);
+
+  const auditRows: GreenAuditRow[] = [];
+
+  let activeGreenSignal: ActiveGreenSignal = {
+    active: false,
+    id: null,
+    startedAt: null,
+    score: 0,
+    currentHouse: 0,
+    housesLeft: GREEN_VALIDATION_HOUSES,
+    status: "sem verde ativo no momento",
+    minute: null,
+    quadrant: "—",
+    reason: "sem verde ativo",
+  };
+
+  let latestBrainInfluence: BrainInfluence = {
+    score: 0,
+    confidence: 0,
+    finalScore: 0,
+    learningScore: 0,
+    mode: "conservador",
+    marketMode: "mercado frio",
+    shouldRelaxRules: false,
+    shouldHold: true,
+    reasons: ["aguardando base do cérebro"],
+  };
+
+  let lastGreenIndex = -999;
+
+  for (let index = 0; index < chronological.length; index += 1) {
+    const spin = chronological[index];
+    const context = chronological.slice(0, index + 1);
+
+    const greenState = computeGreenScore(context, auditRows);
+    const { score, reason, minute, quadrant, brainInfluence } = greenState;
+
+    latestBrainInfluence = brainInfluence;
+
+    if (!greenState.shouldActivateGreen) continue;
+
+    if (index - lastGreenIndex <= GREEN_VALIDATION_HOUSES) continue;
+
+    const validationWindow = chronological.slice(
+      index + 1,
+      index + 1 + GREEN_VALIDATION_HOUSES,
+    );
+
+    const whiteIndex = validationWindow.findIndex(isWhiteSpin);
+    const confirmed = whiteIndex >= 0;
+    const whiteSpin = confirmed ? validationWindow[whiteIndex] : null;
+    const house = confirmed ? whiteIndex + 1 : null;
+
+    const housesAlreadyPassed = validationWindow.length;
+    const housesLeft = Math.max(
+      0,
+      GREEN_VALIDATION_HOUSES - housesAlreadyPassed,
+    );
+
+    const stillActive =
+      !confirmed && housesAlreadyPassed < GREEN_VALIDATION_HOUSES;
+
+    if (stillActive) {
+      activeGreenSignal = {
+        active: true,
+        id: `active-green-${spin.id}`,
+        startedAt: spin.createdAt,
+        score,
+        currentHouse: housesAlreadyPassed,
+        housesLeft,
+        status:
+          housesAlreadyPassed === 0
+            ? `verde ativo — aguardando casa 1 • ${brainInfluence.mode}`
+            : `verde ativo — casa ${housesAlreadyPassed} de ${GREEN_VALIDATION_HOUSES} • ${brainInfluence.mode}`,
+        minute,
+        quadrant,
+        reason,
+      };
+    }
+
+    if (!stillActive) {
+      auditRows.push({
+        id: `green-${spin.id}`,
+        createdAt: spin.createdAt,
+        confirmed,
+        score,
+        house,
+        minute,
+        quadrant,
+        number: Number.isFinite(Number(spin.number))
+          ? Number(spin.number)
+          : null,
+        color: spin.color ?? null,
+        whiteAt: whiteSpin?.createdAt ?? null,
+        whiteNumber:
+          whiteSpin && Number.isFinite(Number(whiteSpin.number))
+            ? Number(whiteSpin.number)
+            : null,
+        reason: confirmed
+          ? `${reason} • confirmou na casa ${house}`
+          : `${reason} • não confirmou até +${GREEN_VALIDATION_HOUSES}`,
+      });
+    }
+
+    lastGreenIndex = index;
+  }
+
+  if (chronological.length > 0) {
+    const latestState = computeGreenScore(chronological, auditRows);
+    latestBrainInfluence = latestState.brainInfluence;
+  }
+
+  return {
+    greenAudit: auditRows
+      .reverse()
+      .slice(0, GREEN_AUDIT_OUTPUT_LIMIT)
+      .map((row, index) => ({
+        ...row,
+        id: `${row.id}-${index}`,
+      })),
+    activeGreenSignal,
+    brainInfluence: latestBrainInfluence,
+  };
+}
+
+router.get("/brain", async (_req, res): Promise<void> => {
+  const greenAuditState = await computeGreenAuditState();
+
+  res.setHeader("Cache-Control", "no-store");
+
+  res.json({
+    ok: true,
+    generatedAt: new Date(),
+    limits: {
+      historicalBase: GREEN_AUDIT_BASE_LIMIT,
+      operationalBrain: BRAIN_CONTEXT_LIMIT,
+      liveBrain: LIVE_BRAIN_WINDOW,
+      pullersWindow: LIVE_PULLERS_WINDOW,
+      auditOutput: GREEN_AUDIT_OUTPUT_LIMIT,
+    },
+    brainInfluence: greenAuditState.brainInfluence,
+    activeGreenSignal: greenAuditState.activeGreenSignal,
+    greenAudit: greenAuditState.greenAudit,
+  });
+});
+
 router.get("/status", async (_req, res): Promise<void> => {
-  const [status, b35] = await Promise.all([getStatus(), computeB35()]);
-  res.json(GetVipStatusResponse.parse({ ...status, ...b35 }));
+  const [status, b35, greenAuditState] = await Promise.all([
+    getStatus(),
+    computeB35(),
+    computeGreenAuditState(),
+  ]);
+
+  const parsedStatus = GetVipStatusResponse.parse({ ...status, ...b35 });
+
+  const percentageEngine = {
+    ...(parsedStatus as any).percentageEngine,
+    brainInfluence: greenAuditState.brainInfluence,
+    statisticalStrength: clampStrength(
+      toNumber((parsedStatus as any).percentageEngine?.statisticalStrength, 0) *
+        0.65 +
+        greenAuditState.brainInfluence.finalScore * 0.35,
+    ),
+  };
+
+  res.json({
+    ...parsedStatus,
+    percentageEngine,
+    brainInfluence: greenAuditState.brainInfluence,
+    greenAudit: greenAuditState.greenAudit,
+    activeGreenSignal: greenAuditState.activeGreenSignal,
+  });
 });
 
 router.post("/connect", async (req, res): Promise<void> => {
@@ -55,12 +839,15 @@ router.get("/debug-stream", async (_req, res): Promise<void> => {
 
 router.post("/import", async (req, res): Promise<void> => {
   const parsed = ImportVipSpinsBody.safeParse(req.body);
+
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+
   const records = parsed.data.records as RawRecord[];
   const { imported, skipped } = await persistRecords(records);
+
   res.json(
     ImportVipSpinsResponse.parse({
       imported,
@@ -74,7 +861,9 @@ router.post("/clear", async (_req, res): Promise<void> => {
   const [{ count } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(spinsTable);
+
   await db.delete(spinsTable);
+
   res.json(ClearVipSpinsResponse.parse({ deleted: count }));
 });
 
@@ -83,6 +872,7 @@ router.get("/export", async (_req, res): Promise<void> => {
     .select()
     .from(spinsTable)
     .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id));
+
   res.json(
     ExportVipSpinsResponse.parse({
       count: spins.length,
@@ -94,37 +884,46 @@ router.get("/export", async (_req, res): Promise<void> => {
 
 router.get("/spins", async (req, res): Promise<void> => {
   const query = ListVipSpinsQueryParams.safeParse(req.query);
+
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
     return;
   }
+
   const limit = query.data.limit ?? 60;
+
   const spins = await db
     .select()
     .from(spinsTable)
     .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
     .limit(limit);
+
   res.json(ListVipSpinsResponse.parse(spins));
 });
 
 router.get("/whites", async (req, res): Promise<void> => {
   const query = ListVipWhitesQueryParams.safeParse(req.query);
+
   if (!query.success) {
     res.status(400).json({ error: query.error.message });
     return;
   }
+
   const limit = query.data.limit ?? 60;
+
   const spins = await db
     .select()
     .from(spinsTable)
     .where(eq(spinsTable.color, "white"))
     .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
     .limit(limit);
+
   res.json(ListVipWhitesResponse.parse(spins));
 });
 
 router.get("/stats", async (_req, res): Promise<void> => {
   const stats = await computeStats();
+
   res.json(GetVipStatsResponse.parse(stats));
 });
 
