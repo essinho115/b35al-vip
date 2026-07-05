@@ -382,6 +382,41 @@ function getCalculatorMinuteLabel(distance: number) {
   return "longe";
 }
 
+function isWhiteResult(spin?: any | null) {
+  if (!spin) return false;
+  return spin.color === "white" || Number(spin.number) === 0;
+}
+
+function getSignalStatusClass(status: string) {
+  if (status === "GREEN BRANCO") {
+    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
+  }
+
+  if (status === "RED") {
+    return "border-red-500/40 bg-red-500/15 text-red-300 shadow-[0_0_35px_rgba(239,68,68,0.18)]";
+  }
+
+  if (status === "VALIDANDO G1" || status === "VALIDANDO G0") {
+    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
+  }
+
+  if (status === "PRÓXIMO") {
+    return "border-blue-500/35 bg-blue-500/10 text-blue-300 shadow-[0_0_35px_rgba(59,130,246,0.12)]";
+  }
+
+  return "border-white/10 bg-white/[0.035] text-muted-foreground";
+}
+
+function getSignalAccent(status: string) {
+  if (status === "GREEN BRANCO") return "white" as const;
+  if (status === "RED") return "red" as const;
+  if (status === "VALIDANDO G1" || status === "VALIDANDO G0") {
+    return "gold" as const;
+  }
+  if (status === "PRÓXIMO") return "blue" as const;
+  return "default" as const;
+}
+
 function DistributionChart({
   data,
   label,
@@ -1191,7 +1226,7 @@ export default function Home() {
 
   const calculatorConfirmedRows = sortedLiveSpins
     .map((spin, index) => {
-      const isWhite = spin.color === "white" || Number(spin.number) === 0;
+      const isWhite = isWhiteResult(spin);
 
       if (!isWhite) return null;
 
@@ -1203,10 +1238,8 @@ export default function Home() {
       const nextNumber = Number(nextSpin?.number);
       const whiteMinute = getMinuteFromIso(spin.createdAt);
 
-      const previousIsWhite =
-        previousSpin?.color === "white" || previousNumber === 0;
-
-      const nextIsWhite = nextSpin?.color === "white" || nextNumber === 0;
+      const previousIsWhite = isWhiteResult(previousSpin);
+      const nextIsWhite = isWhiteResult(nextSpin);
 
       if (
         !previousSpin ||
@@ -1368,6 +1401,160 @@ export default function Home() {
     ],
   };
 
+  const b35alLiveSignal = (() => {
+    if (!activeListItem) {
+      return {
+        active: false,
+        target: "—",
+        status: "AGUARDANDO LISTA",
+        stage: "fora da janela",
+        currentHouse: "—",
+        result: "sem sinal ativo",
+        targetSpinCount: 0,
+        g0: null as any,
+        g1: null as any,
+        whiteHit: null as any,
+        pullerLabel:
+          relevantPullers.length > 0
+            ? `${relevantPullers[0].number} (${relevantPullers[0].count}x)`
+            : "sem puxador 2x",
+        reason: "Nenhuma faixa da Lista B35AL está ativa ou próxima agora.",
+      };
+    }
+
+    const targetHour =
+      activeListItem.projectedHour === null ||
+      activeListItem.projectedHour === undefined
+        ? currentHour
+        : activeListItem.projectedHour;
+
+    const targetMinute = activeListItem.minute;
+
+    if (targetHour === null || targetHour === undefined) {
+      return {
+        active: true,
+        target: "—",
+        status: "AGUARDANDO",
+        stage: "sem hora atual",
+        currentHouse: "—",
+        result: "aguardando sincronizar horário do painel",
+        targetSpinCount: 0,
+        g0: null as any,
+        g1: null as any,
+        whiteHit: null as any,
+        pullerLabel: "aguardando",
+        reason:
+          "O painel ainda não sincronizou a hora atual para validar o alvo.",
+      };
+    }
+
+    const target = `${String(targetHour).padStart(2, "0")}:${String(
+      targetMinute,
+    ).padStart(2, "0")}`;
+
+    const targetSpins = sortedLiveSpins.filter((spin) => {
+      const hour = getHourFromIso(spin.createdAt);
+      const minute = getMinuteFromIso(spin.createdAt);
+
+      return hour === targetHour && minute === targetMinute;
+    });
+
+    const validationSpins = targetSpins.slice(-2);
+    const g0 = validationSpins[0] ?? null;
+    const g1 = validationSpins[1] ?? null;
+    const whiteHit = validationSpins.find(isWhiteResult) ?? null;
+
+    const currentDistance = getMinuteDistanceFromNow(
+      targetMinute,
+      currentMinute,
+    );
+
+    const targetPassed =
+      currentHour !== null &&
+      targetHour !== null &&
+      ((currentHour === targetHour && (currentMinute ?? 0) > targetMinute) ||
+        currentDistance > 55);
+
+    let status = "AGUARDANDO";
+    let stage = "aguardando horário";
+    let currentHouse = "pré-sinal";
+    let result = "sem resultado ainda";
+
+    if (whiteHit) {
+      status = "GREEN BRANCO";
+      stage = whiteHit.id === g0?.id ? "bateu no G0" : "bateu no G1";
+      currentHouse = whiteHit.id === g0?.id ? "G0" : "G1";
+      result = `branco confirmado às ${fmtTime(whiteHit.createdAt)}`;
+    } else if (
+      validationSpins.length === 0 &&
+      activeListItem.status === "ativo agora"
+    ) {
+      status = "VALIDANDO G0";
+      stage = "aguardando primeira casa";
+      currentHouse = "G0";
+      result = "aguardando resultado do minuto";
+    } else if (validationSpins.length === 1) {
+      status = "VALIDANDO G1";
+      stage = "primeira casa sem branco";
+      currentHouse = "G1";
+      result = `${g0?.number ?? "—"} ${getColorName(
+        g0?.color ?? "unknown",
+      )} no G0`;
+    } else if (validationSpins.length >= 2 && !whiteHit) {
+      status = "RED";
+      stage = "encerrou sem branco";
+      currentHouse = "fechado";
+      result = `G0 ${g0?.number ?? "—"} / G1 ${g1?.number ?? "—"}`;
+    } else if (targetPassed && !whiteHit) {
+      status = "RED";
+      stage = "horário passou";
+      currentHouse = "fechado";
+      result = "não confirmou branco na janela";
+    } else if (activeListItem.status === "próximo") {
+      status = "PRÓXIMO";
+      stage = "pré-sinal";
+      currentHouse = "aguardando";
+      result = `faltam ${activeListItem.distance} min`;
+    }
+
+    const pullerLabel =
+      relevantPullers.length > 0
+        ? relevantPullers
+            .slice(0, 3)
+            .map((item) => `${item.number} (${item.count}x)`)
+            .join(", ")
+        : supporterPullers.length > 0
+          ? `apoios: ${supporterPullers
+              .slice(0, 4)
+              .map((item) => item.number)
+              .join(", ")}`
+          : "sem puxador 3h";
+
+    const reason = [
+      `Lista B35AL ${activeListItem.status}`,
+      `Alvo ${target}`,
+      `Cérebro ${brainStatusLabel}`,
+      `Modo ${brainMode}`,
+      `Mercado ${brainMarketMode}`,
+      `Puxadores ${pullerLabel}`,
+    ].join(" • ");
+
+    return {
+      active: true,
+      target,
+      status,
+      stage,
+      currentHouse,
+      result,
+      targetSpinCount: validationSpins.length,
+      g0,
+      g1,
+      whiteHit,
+      pullerLabel,
+      reason,
+    };
+  })();
+
   const analysisReasons = [
     currentAbsence > averageGap
       ? `Ausência acima da média: ${currentAbsence} giros contra média ${averageGap.toFixed(
@@ -1383,6 +1570,7 @@ export default function Home() {
           .join(", ")}`
       : "Nenhuma pedra antecedeu o branco 2x ou mais nas últimas 3h",
     `Cérebro: ${brainStatusLabel} • ${brainScore}/100 • confiança ${brainConfidence}/100`,
+    `Sinal B35AL: ${b35alLiveSignal.status} • alvo ${b35alLiveSignal.target} • casa ${b35alLiveSignal.currentHouse}`,
     `Modo de mercado: ${brainMarketMode}`,
     `Hora atual ${currentHour ?? "—"}h em leitura: ${hourTemperature}`,
     `Próxima hora ${nextHour ?? "—"}h: ${nextHourProgression}`,
@@ -1805,6 +1993,88 @@ export default function Home() {
                         value={`${brainLearningScore}/100`}
                         detail="auditoria verde"
                         accent="green"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`mt-5 rounded-3xl border p-4 ${getSignalStatusClass(
+                    b35alLiveSignal.status,
+                  )}`}
+                >
+                  <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-[0.28em]">
+                        Sinal B35AL ao vivo
+                      </div>
+
+                      <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
+                        🎯 {b35alLiveSignal.status}
+                      </div>
+
+                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        Alvo:{" "}
+                        <span className="text-yellow-300">
+                          {b35alLiveSignal.target}
+                        </span>{" "}
+                        • Casa:{" "}
+                        <span className="text-blue-300">
+                          {b35alLiveSignal.currentHouse}
+                        </span>{" "}
+                        • {b35alLiveSignal.stage}
+                      </div>
+
+                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                        {b35alLiveSignal.result}
+                      </div>
+
+                      <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                        {b35alLiveSignal.reason}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+                      <PremiumMiniCard
+                        label="Alvo"
+                        value={b35alLiveSignal.target}
+                        detail={
+                          activeListItem
+                            ? activeListItem.status
+                            : "sem faixa ativa"
+                        }
+                        accent={getSignalAccent(b35alLiveSignal.status)}
+                      />
+
+                      <PremiumMiniCard
+                        label="Casa"
+                        value={String(b35alLiveSignal.currentHouse)}
+                        detail={b35alLiveSignal.stage}
+                        accent="blue"
+                      />
+
+                      <PremiumMiniCard
+                        label="G0/G1"
+                        value={`${b35alLiveSignal.targetSpinCount}/2`}
+                        detail={
+                          b35alLiveSignal.g0
+                            ? `G0: ${b35alLiveSignal.g0.number}`
+                            : "aguardando G0"
+                        }
+                        accent="gold"
+                      />
+
+                      <PremiumMiniCard
+                        label="Puxador 3h"
+                        value={
+                          relevantPullers.length > 0
+                            ? String(relevantPullers[0].number)
+                            : "—"
+                        }
+                        detail={b35alLiveSignal.pullerLabel}
+                        accent={
+                          relevantPullers.length > 0 ? "green" : "default"
+                        }
                       />
                     </div>
                   </div>
@@ -3466,7 +3736,7 @@ export default function Home() {
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
           background: hsl(var(--muted-foreground));
         }
-      `}</style>
+        `}</style>
     </div>
   );
 }
