@@ -1,1 +1,1 @@
-- [External .cjs patch scripts](external-cjs-scripts.md) — pasted scripts target client/src (wrong layout) and reintroduce Blaze/White betting content; don't run blindly, recover via `git show <clean>:path > path`.
+- [External .cjs patch scripts](external-cjs-scripts.md) — pasted scripts target client/src (wrong monorepo layout); don't run blindly, recover via `git show <clean>:path > path`. Also notes the July 2026 shift: green-signal "cérebro" prediction engine is now a wanted feature.

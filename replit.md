@@ -1,6 +1,6 @@
 # B35AL VIP ANALYTICS — Double VIP Betou
 
-A real-time statistical and historical panel that ingests the DoubleFamble "Double" wheel SSE feed and tracks how often the white (the zero) appears, plus color/time distributions. Statistics and history only — no betting, predictions, or strategy.
+A real-time analytics panel that ingests the DoubleFamble "Double" wheel SSE feed and tracks how often the white (the zero) appears, plus color/time distributions. It includes a statistical history layer (KPIs, distributions, B0–B35 modules) AND a green-signal "cérebro" prediction engine (`brainInfluence`, market modes, green signals) served from `/status` and `/brain`.
 
 ## Run & Operate
 
@@ -39,12 +39,13 @@ A real-time statistical and historical panel that ingests the DoubleFamble "Doub
 
 ## Product
 
-Single-page live analytics terminal: connection controls for the SSE collector, white-focused KPIs (overall white %, current absence, average gap, max absence), a live recent-results strip, frequency windows (24h/7d/30d, last 100/300), hour- and minute-of-day distributions, day-block quadrants, a purely statistical semaphore status, and data controls (import/export JSON, clear, source-stream debug).
+Single-page live analytics terminal: connection controls for the SSE collector, white-focused KPIs (overall white %, current absence, average gap, max absence), a live recent-results strip, frequency windows (24h/7d/30d, last 100/300), hour- and minute-of-day distributions, day-block quadrants, a semaphore status, B0–B35 statistical modules, and data controls (import/export JSON, clear, source-stream debug). It also runs a green-signal "cérebro" prediction engine: `brainInfluence` (market modes, aggressive/conservative modes, confidence, finalScore), `greenAudit`, and `activeGreenSignal`, exposed in `/status` and via the dedicated `/brain` route.
 
 ## User preferences
 
-- This is a statistics/history panel ONLY. Never add betting, prediction, entry, gale, or green/red signal language. "red"/"black"/"white" refer only to wheel number colors.
-- Keep this project fully separate from any Blaze/B35 White work (the older `/b35-white` routes are unrelated).
+- Prediction/signal content IS allowed and wanted: the green-signal "cérebro" engine (brainInfluence, market modes, green signals) is a first-class feature. (This reverses the earlier "statistics-only" rule as of the user's July 2026 decision.)
+- "red"/"black"/"white" refer to wheel number colors; "green"/"green signal" refers to the prediction engine's positive-signal state.
+- The app targets the Betou "Double VIP Betou" wheel. The older `/b35-white` (Blaze) routes are a separate, pre-existing concern — do not confuse the two, but prediction logic is no longer forbidden here.
 
 ## Gotchas
 
