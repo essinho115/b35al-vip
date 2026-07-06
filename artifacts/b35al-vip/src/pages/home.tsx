@@ -1523,6 +1523,107 @@ export default function Home() {
     12,
   );
 
+  const calculatorDecisionRows = whiteCalculatorRows
+    .map((row) => {
+      const confluenceScore =
+        row.inMentorList && row.hasPuller
+          ? 38
+          : row.inMentorList
+            ? 25
+            : row.hasPuller
+              ? 20
+              : 8;
+
+      const distanceScore =
+        row.distance <= 1
+          ? 25
+          : row.distance <= 5
+            ? 22
+            : row.distance <= 8
+              ? 18
+              : row.distance <= 15
+                ? 12
+                : row.distance <= 30
+                  ? 6
+                  : 0;
+
+      const typeScore =
+        row.type === "Grupo de 3 brancos"
+          ? 16
+          : row.type === "Branco confirmado"
+            ? 14
+            : 8;
+
+      const brainSupportScore = clampStrength(
+        brainScore * 0.1 + brainConfidence * 0.08 + panelScore * 0.08,
+      );
+
+      const decisionScore = clampStrength(
+        confluenceScore + distanceScore + typeScore + brainSupportScore,
+      );
+
+      const decisionStatus =
+        decisionScore >= 80
+          ? "MELHOR CALCULO"
+          : decisionScore >= 68
+            ? "FORTE"
+            : decisionScore >= 55
+              ? "BOM"
+              : decisionScore >= 42
+                ? "OBSERVAR"
+                : "FRACO";
+
+      const decisionAccent =
+        decisionStatus === "MELHOR CALCULO"
+          ? "green"
+          : decisionStatus === "FORTE"
+            ? "green"
+            : decisionStatus === "BOM"
+              ? "gold"
+              : decisionStatus === "OBSERVAR"
+                ? "blue"
+                : "default";
+
+      return {
+        ...row,
+        decisionScore,
+        decisionStatus,
+        decisionAccent: decisionAccent as
+          | "default"
+          | "gold"
+          | "green"
+          | "red"
+          | "blue"
+          | "white",
+      };
+    })
+    .sort((a, b) => {
+      if (b.decisionScore !== a.decisionScore) {
+        return b.decisionScore - a.decisionScore;
+      }
+
+      if (a.distance !== b.distance) {
+        return a.distance - b.distance;
+      }
+
+      if (Number(b.inMentorList) !== Number(a.inMentorList)) {
+        return Number(b.inMentorList) - Number(a.inMentorList);
+      }
+
+      return Number(b.hasPuller) - Number(a.hasPuller);
+    });
+
+  const bestCalculatorTarget = calculatorDecisionRows[0] ?? null;
+
+  const nextCalculatorTarget =
+    calculatorDecisionRows.find(
+      (row) => row.distance <= 15 && row.decisionScore >= 55,
+    ) ?? null;
+
+  const strongCalculatorTargets = calculatorDecisionRows.filter(
+    (row) => row.decisionScore >= 68,
+  );
+
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
@@ -2070,6 +2171,7 @@ export default function Home() {
    * - branco duplo
    * - retorno ate 4 casas
    * - puxadores antes do branco
+   * - melhores minutos dentro da hora
    * - forca atual do painel
    */
   const bestHourBuckets = Array.from({ length: 24 }).map((_, hour) => ({
@@ -2079,12 +2181,21 @@ export default function Home() {
     postWhiteReturns: 0,
     doubleWhites: 0,
     pullerCounts: {} as Record<number, number>,
+    minuteBuckets: Array.from({ length: 60 }).map((_, minute) => ({
+      minute,
+      total: 0,
+      whites: 0,
+      postWhiteReturns: 0,
+      doubleWhites: 0,
+      pullerCounts: {} as Record<number, number>,
+    })),
   }));
 
   let previousWhiteIndexForBestHour: number | null = null;
 
   sortedBrainSpins.forEach((spin, index) => {
     const hour = getHourFromIso(spin.createdAt);
+    const minute = getMinuteFromIso(spin.createdAt);
 
     if (hour === null || hour === undefined || hour < 0 || hour > 23) {
       return;
@@ -2092,13 +2203,30 @@ export default function Home() {
 
     const bucket = bestHourBuckets[hour];
 
+    if (!bucket) {
+      return;
+    }
+
+    const minuteBucket =
+      minute !== null && minute !== undefined && minute >= 0 && minute <= 59
+        ? bucket.minuteBuckets[minute]
+        : null;
+
     bucket.total += 1;
+
+    if (minuteBucket) {
+      minuteBucket.total += 1;
+    }
 
     if (!isWhiteResult(spin)) {
       return;
     }
 
     bucket.whites += 1;
+
+    if (minuteBucket) {
+      minuteBucket.whites += 1;
+    }
 
     const previousSpin = index > 0 ? sortedBrainSpins[index - 1] : null;
     const previousNumber = Number(previousSpin?.number);
@@ -2111,6 +2239,11 @@ export default function Home() {
     ) {
       bucket.pullerCounts[previousNumber] =
         (bucket.pullerCounts[previousNumber] ?? 0) + 1;
+
+      if (minuteBucket) {
+        minuteBucket.pullerCounts[previousNumber] =
+          (minuteBucket.pullerCounts[previousNumber] ?? 0) + 1;
+      }
     }
 
     if (previousWhiteIndexForBestHour !== null) {
@@ -2118,10 +2251,18 @@ export default function Home() {
 
       if (whiteDistance === 1) {
         bucket.doubleWhites += 1;
+
+        if (minuteBucket) {
+          minuteBucket.doubleWhites += 1;
+        }
       }
 
       if (whiteDistance >= 1 && whiteDistance <= 4) {
         bucket.postWhiteReturns += 1;
+
+        if (minuteBucket) {
+          minuteBucket.postWhiteReturns += 1;
+        }
       }
     }
 
@@ -2186,6 +2327,86 @@ export default function Home() {
           currentHourBoost,
       );
 
+      const bestMinutes = bucket.minuteBuckets
+        .map((minuteBucket) => {
+          const minuteWhitePercent =
+            minuteBucket.total > 0
+              ? (minuteBucket.whites / minuteBucket.total) * 100
+              : 0;
+
+          const minutePullers = Object.entries(minuteBucket.pullerCounts)
+            .map(([number, count]) => ({
+              number: Number(number),
+              count,
+            }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 3);
+
+          const topMinutePullerCount = minutePullers[0]?.count ?? 0;
+
+          const minuteSampleScore =
+            minuteBucket.total >= 12
+              ? 18
+              : minuteBucket.total >= 8
+                ? 14
+                : minuteBucket.total >= 4
+                  ? 8
+                  : 0;
+
+          const minuteFrequencyScore =
+            minuteWhitePercent > 0
+              ? clampStrength((minuteWhitePercent / frequencyBase) * 28)
+              : 0;
+
+          const minuteReturnScore = clampStrength(
+            minuteBucket.postWhiteReturns * 8,
+          );
+
+          const minuteDoubleScore = clampStrength(
+            minuteBucket.doubleWhites * 7,
+          );
+
+          const minutePullerScore = clampStrength(
+            Math.min(14, topMinutePullerCount * 5),
+          );
+
+          const minuteScore = clampStrength(
+            minuteSampleScore +
+              minuteFrequencyScore +
+              minuteReturnScore +
+              minuteDoubleScore +
+              minutePullerScore,
+          );
+
+          const minuteStatus =
+            minuteBucket.total < 4
+              ? "baixo"
+              : minuteScore >= 75
+                ? "forte"
+                : minuteScore >= 55
+                  ? "bom"
+                  : "atencao";
+
+          return {
+            minute: minuteBucket.minute,
+            total: minuteBucket.total,
+            whites: minuteBucket.whites,
+            whitePercent: minuteWhitePercent,
+            postWhiteReturns: minuteBucket.postWhiteReturns,
+            doubleWhites: minuteBucket.doubleWhites,
+            pullers: minutePullers,
+            score: minuteScore,
+            status: minuteStatus,
+          };
+        })
+        .filter((item) => item.total >= 4 && item.whites > 0)
+        .sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          if (b.whites !== a.whites) return b.whites - a.whites;
+          return b.whitePercent - a.whitePercent;
+        })
+        .slice(0, 6);
+
       const status =
         bucket.total < 40
           ? "AMOSTRA BAIXA"
@@ -2228,6 +2449,7 @@ export default function Home() {
         postWhiteReturns: bucket.postWhiteReturns,
         doubleWhites: bucket.doubleWhites,
         pullers,
+        bestMinutes,
         finalScore,
         status,
         decision,
@@ -2262,6 +2484,87 @@ export default function Home() {
   const avoidOperationalHours = bestOperationalHours.filter(
     (item) => item.status === "EVITAR",
   );
+
+  const hotMinuteCandidates = bestOperationalHours
+    .flatMap((hourItem) =>
+      (hourItem.bestMinutes ?? []).map((minuteItem) => {
+        const targetAbsoluteMinute = hourItem.hour * 60 + minuteItem.minute;
+
+        const currentAbsoluteMinute =
+          currentHour === null ||
+          currentHour === undefined ||
+          currentMinute === null ||
+          currentMinute === undefined
+            ? 0
+            : currentHour * 60 + currentMinute;
+
+        const distance =
+          currentHour === null ||
+          currentHour === undefined ||
+          currentMinute === null ||
+          currentMinute === undefined
+            ? 9999
+            : targetAbsoluteMinute >= currentAbsoluteMinute
+              ? targetAbsoluteMinute - currentAbsoluteMinute
+              : 24 * 60 - currentAbsoluteMinute + targetAbsoluteMinute;
+
+        const status =
+          distance <= 1
+            ? "ATIVO AGORA"
+            : distance <= 5
+              ? "PRÓXIMO"
+              : distance <= 15
+                ? "JANELA BOA"
+                : "AGUARDANDO";
+
+        const accent =
+          status === "ATIVO AGORA"
+            ? "green"
+            : status === "PRÓXIMO"
+              ? "gold"
+              : status === "JANELA BOA"
+                ? "blue"
+                : "default";
+
+        return {
+          hour: hourItem.hour,
+          minute: minuteItem.minute,
+          label:
+            String(hourItem.hour).padStart(2, "0") +
+            ":" +
+            String(minuteItem.minute).padStart(2, "0"),
+          distance,
+          status,
+          accent: accent as "default" | "gold" | "green" | "red" | "blue",
+          score: minuteItem.score,
+          whites: minuteItem.whites,
+          total: minuteItem.total,
+          whitePercent: minuteItem.whitePercent,
+          hourStatus: hourItem.status,
+          hourScore: hourItem.finalScore,
+          pullers: minuteItem.pullers,
+        };
+      }),
+    )
+    .filter(
+      (item) =>
+        item.score >= 55 &&
+        item.hourStatus !== "EVITAR" &&
+        item.hourStatus !== "AMOSTRA BAIXA",
+    );
+
+  const nextHotMinute =
+    [...hotMinuteCandidates].sort((a, b) => {
+      if (a.distance !== b.distance) return a.distance - b.distance;
+      return b.score - a.score;
+    })[0] ?? null;
+
+  const bestHotMinute =
+    [...hotMinuteCandidates].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.whites !== a.whites) return b.whites - a.whites;
+      return b.whitePercent - a.whitePercent;
+    })[0] ?? null;
 
   const analysisReasons = [
     currentAbsence > averageGap
@@ -2635,6 +2938,113 @@ export default function Home() {
                     <div className="text-xs text-muted-foreground">/100</div>
                   </div>
                 </div>
+
+                {nextHotMinute && nextHotMinute.distance <= 5 && (
+                  <div
+                    className={
+                      "mt-5 rounded-3xl border p-4 shadow-[0_0_45px_rgba(234,179,8,0.20)] animate-pulse " +
+                      (nextHotMinute.status === "ATIVO AGORA"
+                        ? "border-green-500/45 bg-green-500/15"
+                        : "border-yellow-500/45 bg-yellow-500/15")
+                    }
+                  >
+                    <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                      <div>
+                        <div
+                          className={
+                            "text-[10px] font-mono uppercase tracking-[0.28em] " +
+                            (nextHotMinute.status === "ATIVO AGORA"
+                              ? "text-green-300"
+                              : "text-yellow-300")
+                          }
+                        >
+                          Alerta do Minuto Quente
+                        </div>
+
+                        <div className="mt-1 text-2xl md:text-3xl font-black font-mono text-white uppercase">
+                          🔥 {nextHotMinute.status} — {nextHotMinute.label}
+                        </div>
+
+                        <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                          Próximo minuto quente detectado pelo radar da base
+                          histórica. Faltam{" "}
+                          <span className="text-yellow-300 font-black">
+                            {nextHotMinute.distance}
+                          </span>{" "}
+                          min • Score{" "}
+                          <span className="text-white font-black">
+                            {nextHotMinute.score}/100
+                          </span>{" "}
+                          • Hora{" "}
+                          <span className="text-blue-300 font-black">
+                            {String(nextHotMinute.hour).padStart(2, "0")}h
+                          </span>
+                        </div>
+
+                        <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                          Atenção: este alerta não é entrada automática. Ele
+                          destaca a janela quente para cruzar com DNA do Branco,
+                          Lista B35AL, puxadores e Cérebro Adaptativo.
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+                        <PremiumMiniCard
+                          label="Alvo quente"
+                          value={nextHotMinute.label}
+                          detail={
+                            nextHotMinute.status +
+                            " | faltam " +
+                            String(nextHotMinute.distance) +
+                            " min"
+                          }
+                          accent={nextHotMinute.accent}
+                        />
+
+                        <PremiumMiniCard
+                          label="Score minuto"
+                          value={String(nextHotMinute.score) + "/100"}
+                          detail="força do minuto"
+                          accent={
+                            nextHotMinute.score >= 75
+                              ? "green"
+                              : nextHotMinute.score >= 55
+                                ? "gold"
+                                : "default"
+                          }
+                        />
+
+                        <PremiumMiniCard
+                          label="Brancos"
+                          value={fmtNumber(nextHotMinute.whites)}
+                          detail={
+                            "taxa " + fmtPercent(nextHotMinute.whitePercent, 1)
+                          }
+                          accent="white"
+                        />
+
+                        <PremiumMiniCard
+                          label="Hora"
+                          value={
+                            String(nextHotMinute.hour).padStart(2, "0") + "h"
+                          }
+                          detail={
+                            "score hora " +
+                            String(nextHotMinute.hourScore) +
+                            "/100"
+                          }
+                          accent={
+                            nextHotMinute.hourStatus === "FORTE"
+                              ? "green"
+                              : nextHotMinute.hourStatus === "BOM"
+                                ? "blue"
+                                : "gold"
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {currentGreenValidation.active && (
                   <div className="mt-5 rounded-3xl border border-green-500/35 bg-green-500/15 p-4 shadow-[0_0_35px_rgba(34,197,94,0.18)]">
@@ -3270,6 +3680,164 @@ export default function Home() {
                     />
                   </div>
 
+                  <div className="mt-4 rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-yellow-500/15 via-white/[0.035] to-black/20 p-4 shadow-[0_0_35px_rgba(234,179,8,0.12)]">
+                    <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                      Melhores da Calculadora
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <PremiumMiniCard
+                        label="Melhor cálculo"
+                        value={
+                          bestCalculatorTarget
+                            ? String(
+                                bestCalculatorTarget.projectedHour ??
+                                  currentHour ??
+                                  0,
+                              ).padStart(2, "0") +
+                              ":" +
+                              String(
+                                bestCalculatorTarget.targetMinute,
+                              ).padStart(2, "0")
+                            : "—"
+                        }
+                        detail={
+                          bestCalculatorTarget
+                            ? bestCalculatorTarget.decisionStatus +
+                              " | score " +
+                              String(bestCalculatorTarget.decisionScore) +
+                              "/100"
+                            : "aguardando cálculo"
+                        }
+                        accent={
+                          bestCalculatorTarget?.decisionAccent ?? "default"
+                        }
+                      />
+
+                      <PremiumMiniCard
+                        label="Próximo cálculo forte"
+                        value={
+                          nextCalculatorTarget
+                            ? String(
+                                nextCalculatorTarget.projectedHour ??
+                                  currentHour ??
+                                  0,
+                              ).padStart(2, "0") +
+                              ":" +
+                              String(
+                                nextCalculatorTarget.targetMinute,
+                              ).padStart(2, "0")
+                            : "—"
+                        }
+                        detail={
+                          nextCalculatorTarget
+                            ? nextCalculatorTarget.decisionStatus +
+                              " | faltam " +
+                              String(nextCalculatorTarget.distance) +
+                              " min"
+                            : "sem cálculo forte próximo"
+                        }
+                        accent={
+                          nextCalculatorTarget?.decisionAccent ?? "default"
+                        }
+                      />
+
+                      <PremiumMiniCard
+                        label="Cálculos fortes"
+                        value={fmtNumber(strongCalculatorTargets.length)}
+                        detail="score acima de 68"
+                        accent={
+                          strongCalculatorTargets.length > 0
+                            ? "green"
+                            : "default"
+                        }
+                      />
+
+                      <PremiumMiniCard
+                        label="Confluência"
+                        value={
+                          bestCalculatorTarget
+                            ? bestCalculatorTarget.inMentorList &&
+                              bestCalculatorTarget.hasPuller
+                              ? "LISTA + PUXADOR"
+                              : bestCalculatorTarget.inMentorList
+                                ? "LISTA"
+                                : bestCalculatorTarget.hasPuller
+                                  ? "PUXADOR"
+                                  : "BAIXA"
+                            : "—"
+                        }
+                        detail="base da força"
+                        accent={
+                          bestCalculatorTarget?.inMentorList &&
+                          bestCalculatorTarget?.hasPuller
+                            ? "green"
+                            : bestCalculatorTarget?.inMentorList ||
+                                bestCalculatorTarget?.hasPuller
+                              ? "gold"
+                              : "default"
+                        }
+                      />
+                    </div>
+
+                    {bestCalculatorTarget && (
+                      <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
+                        <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                          Detalhe do melhor cálculo
+                        </div>
+
+                        <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                          <span className="text-yellow-300">
+                            {bestCalculatorTarget.type}
+                          </span>{" "}
+                          • {bestCalculatorTarget.source}
+                        </div>
+
+                        <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Minuto
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {String(
+                                bestCalculatorTarget.targetMinute,
+                              ).padStart(2, "0")}
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Distância
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {String(bestCalculatorTarget.distance)} min
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Lista
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {bestCalculatorTarget.inMentorList
+                                ? "SIM"
+                                : "NÃO"}
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Puxador
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {bestCalculatorTarget.hasPuller ? "SIM" : "NÃO"}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-2">
                     {(brainReasons.length > 0
                       ? brainReasons.slice(0, 6)
@@ -3637,7 +4205,8 @@ export default function Home() {
                           </div>
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
-                            {item.status}
+                            {row.status.emoji} {row.decisionStatus} ·{" "}
+                            {row.decisionScore}/100
                           </div>
                         </div>
 
@@ -3783,7 +4352,7 @@ export default function Home() {
 
               <CardContent className="p-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {whiteCalculatorRows.map((row) => (
+                  {calculatorDecisionRows.map((row) => (
                     <div
                       key={row.id}
                       className={
@@ -3942,6 +4511,107 @@ export default function Home() {
                   />
                 </div>
 
+                <div className="mt-4 rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-yellow-500/15 via-white/[0.035] to-black/20 p-4 shadow-[0_0_35px_rgba(234,179,8,0.12)]">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                    Radar do Minuto Quente
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <PremiumMiniCard
+                      label="Próximo minuto quente"
+                      value={nextHotMinute ? nextHotMinute.label : "—"}
+                      detail={
+                        nextHotMinute
+                          ? nextHotMinute.status +
+                            " | faltam " +
+                            String(nextHotMinute.distance) +
+                            " min | score " +
+                            String(nextHotMinute.score) +
+                            "/100"
+                          : "sem minuto quente próximo"
+                      }
+                      accent={nextHotMinute?.accent ?? "default"}
+                    />
+
+                    <PremiumMiniCard
+                      label="Melhor minuto da base"
+                      value={bestHotMinute ? bestHotMinute.label : "—"}
+                      detail={
+                        bestHotMinute
+                          ? "score " +
+                            String(bestHotMinute.score) +
+                            "/100 | brancos " +
+                            String(bestHotMinute.whites) +
+                            " | taxa " +
+                            fmtPercent(bestHotMinute.whitePercent, 1)
+                          : "aguardando base"
+                      }
+                      accent={
+                        bestHotMinute
+                          ? bestHotMinute.score >= 75
+                            ? "green"
+                            : bestHotMinute.score >= 55
+                              ? "gold"
+                              : "default"
+                          : "default"
+                      }
+                    />
+                  </div>
+
+                  {nextHotMinute && (
+                    <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
+                      <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                        Detalhe do próximo minuto quente
+                      </div>
+
+                      <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Hora
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {String(nextHotMinute.hour).padStart(2, "0")}h
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Minuto
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {String(nextHotMinute.minute).padStart(2, "0")}m
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Brancos
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {fmtNumber(nextHotMinute.whites)}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Taxa
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {fmtPercent(nextHotMinute.whitePercent, 1)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                        Esse radar pega o melhor minuto mais próximo do horário
+                        atual, mas só considera minuto com score acima de 55 e
+                        hora que não esteja marcada como EVITAR ou AMOSTRA
+                        BAIXA.
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
                     Regra operacional
@@ -4075,33 +4745,48 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
-                            Brancos duplos
-                          </div>
-                          <div className="text-xs font-black font-mono">
-                            {fmtNumber(item.doubleWhites)}
-                          </div>
+                      <div className="mt-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-3">
+                        <div className="text-[8px] text-yellow-300 font-mono uppercase tracking-widest">
+                          Melhores minutos da hora
                         </div>
 
-                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
-                            Puxadores
-                          </div>
-                          <div className="text-xs font-black font-mono">
-                            {item.pullers.length > 0
-                              ? item.pullers
-                                  .map(
-                                    (puller) =>
-                                      String(puller.number) +
-                                      " (" +
-                                      String(puller.count) +
-                                      "x)",
-                                  )
-                                  .join(", ")
-                              : "sem puxador forte"}
-                          </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {item.bestMinutes.length > 0 ? (
+                            item.bestMinutes.map((minuteItem) => (
+                              <span
+                                key={
+                                  String(item.hour) +
+                                  "-" +
+                                  String(minuteItem.minute)
+                                }
+                                className={
+                                  "rounded-full border px-2.5 py-1 text-[10px] font-black font-mono " +
+                                  (minuteItem.status === "forte"
+                                    ? "border-green-500/35 bg-green-500/15 text-green-300"
+                                    : minuteItem.status === "bom"
+                                      ? "border-blue-500/35 bg-blue-500/15 text-blue-300"
+                                      : "border-yellow-500/35 bg-yellow-500/15 text-yellow-300")
+                                }
+                                title={
+                                  "Minuto " +
+                                  String(minuteItem.minute).padStart(2, "0") +
+                                  " | score " +
+                                  String(minuteItem.score) +
+                                  "/100 | brancos " +
+                                  String(minuteItem.whites) +
+                                  " | taxa " +
+                                  fmtPercent(minuteItem.whitePercent, 1)
+                                }
+                              >
+                                {String(minuteItem.minute).padStart(2, "0")}m ·{" "}
+                                {minuteItem.score}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              sem minuto forte com amostra suficiente
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
