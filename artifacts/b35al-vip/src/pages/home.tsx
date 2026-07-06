@@ -4205,8 +4205,7 @@ export default function Home() {
                           </div>
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
-                            {row.status.emoji} {row.decisionStatus} ·{" "}
-                            {row.decisionScore}/100
+                            {item.status}
                           </div>
                         </div>
 
