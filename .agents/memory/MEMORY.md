@@ -1,1 +1,2 @@
-- [External .cjs patch scripts](external-cjs-scripts.md) — pasted scripts target client/src (wrong monorepo layout); don't run blindly, recover via `git show <clean>:path > path`. Also notes the July 2026 shift: green-signal "cérebro" prediction engine is now a wanted feature.
+- [home.tsx JSX corruption](home-tsx-jsx-corruption.md) — script-generated home.tsx breaks are often scrambled nesting, not tail-close-count; trust TS/Babel parsers, not custom div scanners.
+- [External .cjs script workflow](external-cjs-scripts.md) — user drives changes via external scripts assuming flat client/src paths; real path artifacts/b35al-vip/src/pages/home.tsx.
