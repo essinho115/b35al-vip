@@ -4467,7 +4467,213 @@ export default function Home() {
                 </div>
               </CardContent>
             </Card>
-            COLE O CARD "MELHORES DA CALCULADORA" AQUI
+            <Card className="xl:col-span-12 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
+                  <span>Melhores da Calculadora</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    ranking por score, lista, puxador, distância e cérebro
+                  </span>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
+                  <PremiumMiniCard
+                    label="Melhor cálculo"
+                    value={
+                      bestCalculatorTarget
+                        ? String(
+                            bestCalculatorTarget.projectedHour ??
+                              currentHour ??
+                              0,
+                          ).padStart(2, "0") +
+                          ":" +
+                          String(bestCalculatorTarget.targetMinute).padStart(
+                            2,
+                            "0",
+                          )
+                        : "—"
+                    }
+                    detail={
+                      bestCalculatorTarget
+                        ? String(bestCalculatorTarget.decisionStatus) +
+                          " | score " +
+                          String(bestCalculatorTarget.decisionScore) +
+                          "/100"
+                        : "aguardando cálculo"
+                    }
+                    accent={
+                      bestCalculatorTarget
+                        ? bestCalculatorTarget.decisionAccent
+                        : "default"
+                    }
+                  />
+
+                  <PremiumMiniCard
+                    label="Próximo forte"
+                    value={
+                      nextCalculatorTarget
+                        ? String(
+                            nextCalculatorTarget.projectedHour ??
+                              currentHour ??
+                              0,
+                          ).padStart(2, "0") +
+                          ":" +
+                          String(nextCalculatorTarget.targetMinute).padStart(
+                            2,
+                            "0",
+                          )
+                        : "—"
+                    }
+                    detail={
+                      nextCalculatorTarget
+                        ? String(nextCalculatorTarget.decisionStatus) +
+                          " | faltam " +
+                          String(nextCalculatorTarget.distance) +
+                          " min"
+                        : "sem cálculo forte próximo"
+                    }
+                    accent={
+                      nextCalculatorTarget
+                        ? nextCalculatorTarget.decisionAccent
+                        : "default"
+                    }
+                  />
+
+                  <PremiumMiniCard
+                    label="Cálculos fortes"
+                    value={fmtNumber(strongCalculatorTargets.length)}
+                    detail="score acima de 68"
+                    accent={
+                      strongCalculatorTargets.length > 0 ? "green" : "default"
+                    }
+                  />
+
+                  <PremiumMiniCard
+                    label="Total no ranking"
+                    value={fmtNumber(calculatorDecisionRows.length)}
+                    detail="cálculos avaliados"
+                    accent={calculatorDecisionRows.length > 0 ? "gold" : "red"}
+                  />
+                </div>
+
+                {calculatorDecisionRows.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {calculatorDecisionRows.slice(0, 9).map((row) => (
+                      <div
+                        key={"melhor-calculadora-" + row.id}
+                        className={
+                          "rounded-2xl border p-4 " + row.status.className
+                        }
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                              {row.type}
+                            </div>
+
+                            <div className="mt-1 text-3xl font-black font-mono text-white">
+                              {String(
+                                row.projectedHour ?? currentHour ?? 0,
+                              ).padStart(2, "0")}
+                              :{String(row.targetMinute).padStart(2, "0")}
+                            </div>
+
+                            <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
+                              {row.decisionStatus} · {row.decisionScore}/100
+                            </div>
+
+                            <div className="mt-2 text-[10px] text-muted-foreground">
+                              Faltam {row.distance} min · {row.minuteLabel}
+                            </div>
+                          </div>
+
+                          <div className="text-right">
+                            <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                              Score
+                            </div>
+
+                            <div className="mt-1 text-2xl font-black font-mono text-yellow-300">
+                              {row.decisionScore}
+                            </div>
+
+                            <div className="text-[10px] text-muted-foreground">
+                              /100
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-2 gap-2">
+                          <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Lista
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {row.inMentorList ? "SIM" : "NÃO"}
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Puxador
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {row.hasPuller ? "SIM" : "NÃO"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                            Base
+                          </div>
+
+                          <div className="mt-1 text-[10px] text-muted-foreground leading-relaxed">
+                            {row.source}
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                          <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Cálculo
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {row.calculation}
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                              Normalização
+                            </div>
+                            <div className="text-xs font-black font-mono">
+                              {row.normalization}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-8 text-center">
+                    <div className="text-4xl">🧮</div>
+
+                    <h3 className="mt-3 text-lg font-black font-mono uppercase">
+                      Aguardando cálculos fortes
+                    </h3>
+
+                    <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+                      A lista dos melhores da calculadora aparece quando existir
+                      cálculo gerado por grupo de 3 brancos ou branco confirmado
+                      com pedra antes e pedra depois. Se ainda não apareceu
+                      nenhum item, o painel está sem cálculo válido no momento.
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         ) : tab === "bestTimes" ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
