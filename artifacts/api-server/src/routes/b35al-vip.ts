@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { db, spinsTable } from "@workspace/db";
 import {
   GetVipStatusResponse,
@@ -32,10 +32,21 @@ const router: IRouter = Router();
 const GREEN_SCORE_LIMIT = 75;
 const GREEN_VALIDATION_HOUSES = 3;
 
+const HISTORY_RESPONSE_LIMIT = 10000;
+const DEFAULT_SPINS_LIMIT = 60;
+
 const GREEN_AUDIT_BASE_LIMIT = 10000;
 const GREEN_AUDIT_OUTPUT_LIMIT = 30;
 const LIVE_PULLERS_WINDOW = 180;
-const BRAIN_CONTEXT_LIMIT = 3000;
+
+/**
+ * B35AL VIP v5.4
+ *
+ * Antes o cerebro operacional ficava em 3000.
+ * Agora o painel visual pode continuar em 300,
+ * mas o cerebro, auditoria, DNA e diagnostico trabalham com ate 10K.
+ */
+const BRAIN_CONTEXT_LIMIT = 10000;
 const LIVE_BRAIN_WINDOW = 300;
 
 const TZ = "America/Sao_Paulo";
@@ -115,6 +126,50 @@ type ActiveGreenSignal = {
   reason: string;
 };
 
+type HistoryDiagnostic = {
+  requestedLimit: number;
+  maxLimit: number;
+  returned: number;
+  totalSaved: number;
+  missingTo10k: number;
+  hasFull10k: boolean;
+  usingFallback300: boolean;
+  backendCutDetected: boolean;
+  databaseHasMoreThanReturned: boolean;
+  firstReturnedAt: Date | null;
+  lastReturnedAt: Date | null;
+  oldestSavedAt: Date | null;
+  newestSavedAt: Date | null;
+  message: string;
+};
+
+type HistorySnapshot = {
+  rowsDesc: SpinRow[];
+  rowsChronological: SpinRow[];
+  diagnostic: HistoryDiagnostic;
+};
+
+type MarketQuality = {
+  label: string;
+  score: number;
+  temperature: "frio" | "neutro" | "aquecido" | "premium" | "perigoso";
+  shouldBlockGreen: boolean;
+  shouldOnlyObserve: boolean;
+  confluenceLevel: "baixa" | "media" | "alta" | "premium";
+  reasons: string[];
+  windows: {
+    totalBase: number;
+    recent300: number;
+    recent60: number;
+    recent30: number;
+    recent15: number;
+    whiteCount300: number;
+    whiteCount60: number;
+    whiteCount30: number;
+    whiteCount15: number;
+  };
+};
+
 const minuteFmt = new Intl.DateTimeFormat("pt-BR", {
   timeZone: TZ,
   minute: "2-digit",
@@ -134,6 +189,14 @@ function toNumber(value: unknown, fallback = 0): number {
 
 function clampStrength(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function normalizeLimit(value: number | undefined | null): number {
+  const raw = Number(value ?? DEFAULT_SPINS_LIMIT);
+
+  if (!Number.isFinite(raw)) return DEFAULT_SPINS_LIMIT;
+
+  return Math.max(1, Math.min(HISTORY_RESPONSE_LIMIT, Math.floor(raw)));
 }
 
 function getMinuteFromDate(value?: Date | string | null): number | null {
@@ -238,6 +301,227 @@ function computeAverageGap(contextSpins: SpinRow[]): number {
     : 14;
 }
 
+async function getHistorySnapshot(
+  requestedLimit = HISTORY_RESPONSE_LIMIT,
+): Promise<HistorySnapshot> {
+  const safeLimit = normalizeLimit(requestedLimit);
+
+  const [{ count } = { count: 0 }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(spinsTable);
+
+  const totalSaved = Number(count ?? 0);
+
+  const rowsDesc = await db
+    .select()
+    .from(spinsTable)
+    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
+    .limit(safeLimit);
+
+  const oldestRows = await db
+    .select()
+    .from(spinsTable)
+    .orderBy(asc(spinsTable.createdAt), asc(spinsTable.id))
+    .limit(1);
+
+  const rowsChronological = sortChronological(rowsDesc);
+
+  const newestSavedAt = rowsDesc[0]?.createdAt ?? null;
+  const oldestSavedAt = oldestRows[0]?.createdAt ?? null;
+  const lastReturnedAt = rowsDesc[0]?.createdAt ?? null;
+  const firstReturnedAt = rowsDesc[rowsDesc.length - 1]?.createdAt ?? null;
+
+  const returned = rowsDesc.length;
+  const hasFull10k = returned >= HISTORY_RESPONSE_LIMIT;
+  const usingFallback300 =
+    returned <= 300 && safeLimit >= HISTORY_RESPONSE_LIMIT;
+  const databaseHasMoreThanReturned = totalSaved > returned;
+  const backendCutDetected = totalSaved >= safeLimit && returned < safeLimit;
+  const missingTo10k = Math.max(0, HISTORY_RESPONSE_LIMIT - returned);
+
+  const message = hasFull10k
+    ? "OK: backend entregou 10K para o cerebro"
+    : backendCutDetected
+      ? "ATENCAO: banco tem giros suficientes, mas backend entregou menos que o limite"
+      : totalSaved < HISTORY_RESPONSE_LIMIT
+        ? "OK parcial: banco ainda nao tem 10K salvos"
+        : "ATENCAO: verificar limite da API ou schema";
+
+  return {
+    rowsDesc,
+    rowsChronological,
+    diagnostic: {
+      requestedLimit: safeLimit,
+      maxLimit: HISTORY_RESPONSE_LIMIT,
+      returned,
+      totalSaved,
+      missingTo10k,
+      hasFull10k,
+      usingFallback300,
+      backendCutDetected,
+      databaseHasMoreThanReturned,
+      firstReturnedAt,
+      lastReturnedAt,
+      oldestSavedAt,
+      newestSavedAt,
+      message,
+    },
+  };
+}
+
+function computeMarketQuality(
+  contextSpins: SpinRow[],
+  greenState: GreenScoreState,
+  brainInfluence: BrainInfluence,
+): MarketQuality {
+  const totalBase = contextSpins.length;
+
+  const recent300 = contextSpins.slice(-300);
+  const recent60 = contextSpins.slice(-60);
+  const recent30 = contextSpins.slice(-30);
+  const recent15 = contextSpins.slice(-15);
+
+  const whiteCount300 = recent300.filter(isWhiteSpin).length;
+  const whiteCount60 = recent60.filter(isWhiteSpin).length;
+  const whiteCount30 = recent30.filter(isWhiteSpin).length;
+  const whiteCount15 = recent15.filter(isWhiteSpin).length;
+
+  const recent60Percent =
+    recent60.length > 0 ? (whiteCount60 / recent60.length) * 100 : 0;
+
+  const recent300Percent =
+    recent300.length > 0 ? (whiteCount300 / recent300.length) * 100 : 0;
+
+  const hasLiveWhiteCluster =
+    whiteCount15 >= 2 || whiteCount30 >= 3 || whiteCount60 >= 5;
+
+  const hasNoWhitePressure = whiteCount60 === 0 && greenState.absence >= 20;
+
+  const hasGoodAbsence =
+    greenState.absence >= Math.max(8, Math.round(greenState.averageGap * 0.85));
+
+  const hasDangerAbsence =
+    greenState.absence >= Math.max(22, Math.round(greenState.averageGap * 1.8));
+
+  const hasPuller = greenState.hasRelevantPuller;
+  const hasQuadrant = greenState.hasQuadrantPressure;
+  const hasBrain =
+    brainInfluence.score >= 60 && brainInfluence.confidence >= 60;
+
+  let confluenceCount = 0;
+
+  if (hasPuller) confluenceCount += 1;
+  if (hasGoodAbsence) confluenceCount += 1;
+  if (hasQuadrant) confluenceCount += 1;
+  if (hasBrain) confluenceCount += 1;
+  if (hasLiveWhiteCluster) confluenceCount += 1;
+
+  const score = clampStrength(
+    25 +
+      (hasPuller ? 18 : 0) +
+      (hasGoodAbsence ? 15 : 0) +
+      (hasQuadrant ? 10 : 0) +
+      (hasBrain ? 15 : 0) +
+      (hasLiveWhiteCluster ? 12 : 0) +
+      (brainInfluence.marketMode === "mercado frio" ? -18 : 0) +
+      (hasDangerAbsence ? -8 : 0),
+  );
+
+  let temperature: MarketQuality["temperature"] = "neutro";
+  let label = "Mercado neutro";
+  let confluenceLevel: MarketQuality["confluenceLevel"] = "baixa";
+
+  if (confluenceCount >= 5 && score >= 82) {
+    temperature = "premium";
+    label = "Mercado premium para branco";
+    confluenceLevel = "premium";
+  } else if (confluenceCount >= 3 && score >= 68) {
+    temperature = "aquecido";
+    label = "Mercado aquecido para branco";
+    confluenceLevel = "alta";
+  } else if (score >= 52) {
+    temperature = "neutro";
+    label = "Mercado em observacao";
+    confluenceLevel = "media";
+  } else {
+    temperature = "frio";
+    label = "Mercado frio para branco";
+    confluenceLevel = "baixa";
+  }
+
+  if (hasDangerAbsence && !hasPuller && !hasLiveWhiteCluster) {
+    temperature = "perigoso";
+    label = "Mercado perigoso: ausencia alta sem puxador";
+    confluenceLevel = "baixa";
+  }
+
+  const shouldBlockGreen =
+    temperature === "frio" ||
+    temperature === "perigoso" ||
+    brainInfluence.shouldHold ||
+    (!hasPuller && !hasLiveWhiteCluster && score < 75);
+
+  const shouldOnlyObserve =
+    !shouldBlockGreen &&
+    (confluenceLevel === "media" || score < GREEN_SCORE_LIMIT);
+
+  const reasons = [
+    "qualidade " + String(score) + "/100",
+    "confluencia " + confluenceLevel,
+    "brancos 15/30/60: " +
+      String(whiteCount15) +
+      "/" +
+      String(whiteCount30) +
+      "/" +
+      String(whiteCount60),
+    "brancos 300: " +
+      String(whiteCount300) +
+      " (" +
+      recent300Percent.toFixed(2) +
+      "%)",
+    "brancos 60: " + recent60Percent.toFixed(2) + "%",
+    "ausencia " +
+      String(greenState.absence) +
+      " | media " +
+      greenState.averageGap.toFixed(1),
+    hasPuller ? "tem puxador pre-branco 2x+" : "sem puxador pre-branco 2x+",
+    hasQuadrant ? "quadrante com pressao" : "quadrante neutro/fraco",
+    hasBrain ? "cerebro apoia" : "cerebro ainda sem apoio forte",
+    hasLiveWhiteCluster
+      ? "brancos agrupados detectados"
+      : "sem agrupamento recente de branco",
+  ];
+
+  if (shouldBlockGreen) {
+    reasons.push("bloqueio: nao liberar verde sem confluencia suficiente");
+  } else if (shouldOnlyObserve) {
+    reasons.push("modo: observa forte, ainda sem verde premium");
+  } else {
+    reasons.push("modo: mercado liberado para validacao do motor");
+  }
+
+  return {
+    label,
+    score,
+    temperature,
+    shouldBlockGreen,
+    shouldOnlyObserve,
+    confluenceLevel,
+    reasons,
+    windows: {
+      totalBase,
+      recent300: recent300.length,
+      recent60: recent60.length,
+      recent30: recent30.length,
+      recent15: recent15.length,
+      whiteCount300,
+      whiteCount60,
+      whiteCount30,
+      whiteCount15,
+    },
+  };
+}
+
 function computeBrainInfluence(
   contextSpins: SpinRow[],
   baseData: {
@@ -306,6 +590,7 @@ function computeBrainInfluence(
 
   const recentAudit = auditRows.slice(-12);
   const confirmedAudit = recentAudit.filter((row) => row.confirmed);
+
   const auditWinRate =
     recentAudit.length > 0 ? confirmedAudit.length / recentAudit.length : 0.5;
 
@@ -383,10 +668,10 @@ function computeBrainInfluence(
   let mode: BrainMode = "normal";
 
   /**
-   * REGRA ANTI-TRAVA DO CÉREBRO
+   * REGRA ANTI-TRAVA DO CEREBRO
    *
-   * Se o próprio cérebro detectou mercado vivo e o score está acima de 60,
-   * ele não pode ficar preso em conservador apenas porque a auditoria recente caiu.
+   * Se o proprio cerebro detectou mercado vivo e o score esta acima de 60,
+   * ele nao pode ficar preso em conservador apenas porque a auditoria recente caiu.
    */
   if (strongLiveMarket && confidence >= 70 && contextScore >= 60) {
     mode = "agressivo-controlado";
@@ -434,36 +719,46 @@ function computeBrainInfluence(
   );
 
   const reasons = [
-    `modo ${mode}`,
-    `mercado ${marketMode}`,
-    `cérebro ${contextScore}/100`,
-    `confiança ${confidence}/100`,
-    `aprendizado ${learningScore}/100`,
-    `base operacional ${context.length} giros`,
-    `janela viva ${liveContext.length} giros`,
-    `brancos base operacional ${operationalWhiteCount} (${operationalWhitePercent.toFixed(2)}%)`,
-    `brancos 15/30/60 giros: ${recent15WhiteCount}/${recent30WhiteCount}/${recent60WhiteCount}`,
-    `winrate auditoria ${
-      recentAudit.length > 0
-        ? `${Math.round(auditWinRate * 100)}% em ${recentAudit.length}`
-        : "sem base suficiente"
-    }`,
+    "modo " + mode,
+    "mercado " + marketMode,
+    "cerebro " + String(contextScore) + "/100",
+    "confianca " + String(confidence) + "/100",
+    "aprendizado " + String(learningScore) + "/100",
+    "base operacional " + String(context.length) + " giros",
+    "janela viva " + String(liveContext.length) + " giros",
+    "brancos base operacional " +
+      String(operationalWhiteCount) +
+      " (" +
+      operationalWhitePercent.toFixed(2) +
+      "%)",
+    "brancos 15/30/60 giros: " +
+      String(recent15WhiteCount) +
+      "/" +
+      String(recent30WhiteCount) +
+      "/" +
+      String(recent60WhiteCount),
+    "winrate auditoria " +
+      (recentAudit.length > 0
+        ? String(Math.round(auditWinRate * 100)) +
+          "% em " +
+          String(recentAudit.length)
+        : "sem base suficiente"),
   ];
 
   if (strongLiveMarket) {
-    reasons.push("mercado vivo detectado pelo cérebro");
+    reasons.push("mercado vivo detectado pelo cerebro");
   }
 
   if (mode === "agressivo-controlado") {
-    reasons.push("anti-trava ativada: mercado vivo não pode ficar conservador");
+    reasons.push("anti-trava ativada: mercado vivo nao pode ficar conservador");
   }
 
   if (shouldRelaxRules) {
-    reasons.push("cérebro autorizou flexibilizar regra fixa");
+    reasons.push("cerebro autorizou flexibilizar regra fixa");
   }
 
   if (shouldHold) {
-    reasons.push("cérebro segurou entrada por baixa confirmação recente");
+    reasons.push("cerebro segurou entrada por baixa confirmacao recente");
   }
 
   return {
@@ -493,7 +788,7 @@ function computeGreenScore(
       marketMode: "mercado frio",
       shouldRelaxRules: false,
       shouldHold: true,
-      reasons: ["base pequena para o cérebro adaptar"],
+      reasons: ["base pequena para o cerebro adaptar"],
     };
 
     return {
@@ -609,23 +904,24 @@ function computeGreenScore(
   const shouldActivateGreen = strictGreen || adaptiveGreen || premiumGreen;
 
   const reasonParts = [
-    `score base ${baseScore}`,
-    `score adaptativo ${adaptiveScore}`,
-    `cérebro ${brainInfluence.score}`,
-    `modo ${brainInfluence.mode}`,
-    `mercado ${brainInfluence.marketMode}`,
-    `ausência ${absence}`,
-    `média ${averageGap.toFixed(1)}`,
-    `freq. branco ${whitePercent.toFixed(2)}%`,
-    `quadrante ${quadrant}`,
+    "score base " + String(baseScore),
+    "score adaptativo " + String(adaptiveScore),
+    "cerebro " + String(brainInfluence.score),
+    "modo " + brainInfluence.mode,
+    "mercado " + brainInfluence.marketMode,
+    "ausencia " + String(absence),
+    "media " + averageGap.toFixed(1),
+    "freq. branco " + whitePercent.toFixed(2) + "%",
+    "quadrante " + quadrant,
   ];
 
   if (relevantPullers.length > 0) {
     reasonParts.push(
-      `puxadores ${relevantPullers
-        .slice(0, 4)
-        .map((item) => `${item.number}(${item.count}x)`)
-        .join(", ")}`,
+      "puxadores " +
+        relevantPullers
+          .slice(0, 4)
+          .map((item) => String(item.number) + "(" + String(item.count) + "x)")
+          .join(", "),
     );
   } else {
     reasonParts.push("sem puxador 2x");
@@ -634,11 +930,11 @@ function computeGreenScore(
   if (strictGreen) {
     reasonParts.push("verde real autorizado por regra base");
   } else if (adaptiveGreen) {
-    reasonParts.push("verde real autorizado pelo cérebro adaptativo");
+    reasonParts.push("verde real autorizado pelo cerebro adaptativo");
   } else if (premiumGreen) {
-    reasonParts.push("verde premium autorizado pelo cérebro");
+    reasonParts.push("verde premium autorizado pelo cerebro");
   } else {
-    reasonParts.push("verde bloqueado pelo cérebro/sem confluência suficiente");
+    reasonParts.push("verde bloqueado pelo cerebro/sem confluencia suficiente");
   }
 
   return {
@@ -660,18 +956,20 @@ function computeGreenScore(
   };
 }
 
-async function computeGreenAuditState(): Promise<{
+async function computeGreenAuditState(
+  historySnapshot?: HistorySnapshot,
+): Promise<{
   greenAudit: GreenAuditRow[];
   activeGreenSignal: ActiveGreenSignal;
   brainInfluence: BrainInfluence;
+  greenScoreState: GreenScoreState;
+  marketQuality: MarketQuality;
+  historyDiagnostic: HistoryDiagnostic;
 }> {
-  const rows = await db
-    .select()
-    .from(spinsTable)
-    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
-    .limit(GREEN_AUDIT_BASE_LIMIT);
+  const snapshot =
+    historySnapshot ?? (await getHistorySnapshot(GREEN_AUDIT_BASE_LIMIT));
 
-  const chronological = sortChronological(rows);
+  const chronological = snapshot.rowsChronological;
 
   const auditRows: GreenAuditRow[] = [];
 
@@ -697,7 +995,25 @@ async function computeGreenAuditState(): Promise<{
     marketMode: "mercado frio",
     shouldRelaxRules: false,
     shouldHold: true,
-    reasons: ["aguardando base do cérebro"],
+    reasons: ["aguardando base do cerebro"],
+  };
+
+  let latestGreenScoreState: GreenScoreState = {
+    score: 0,
+    baseScore: 0,
+    adaptiveScore: 0,
+    reason: "aguardando base do cerebro",
+    absence: 0,
+    averageGap: 14,
+    whitePercent: 0,
+    minute: null,
+    quadrant: "—",
+    relevantPullers: [],
+    hasRelevantPuller: false,
+    hasAbsencePressure: false,
+    hasQuadrantPressure: false,
+    shouldActivateGreen: false,
+    brainInfluence: latestBrainInfluence,
   };
 
   let lastGreenIndex = -999;
@@ -709,6 +1025,7 @@ async function computeGreenAuditState(): Promise<{
     const greenState = computeGreenScore(context, auditRows);
     const { score, reason, minute, quadrant, brainInfluence } = greenState;
 
+    latestGreenScoreState = greenState;
     latestBrainInfluence = brainInfluence;
 
     if (!greenState.shouldActivateGreen) continue;
@@ -737,15 +1054,20 @@ async function computeGreenAuditState(): Promise<{
     if (stillActive) {
       activeGreenSignal = {
         active: true,
-        id: `active-green-${spin.id}`,
+        id: "active-green-" + String(spin.id),
         startedAt: spin.createdAt,
         score,
         currentHouse: housesAlreadyPassed,
         housesLeft,
         status:
           housesAlreadyPassed === 0
-            ? `verde ativo — aguardando casa 1 • ${brainInfluence.mode}`
-            : `verde ativo — casa ${housesAlreadyPassed} de ${GREEN_VALIDATION_HOUSES} • ${brainInfluence.mode}`,
+            ? "verde ativo - aguardando casa 1 • " + brainInfluence.mode
+            : "verde ativo - casa " +
+              String(housesAlreadyPassed) +
+              " de " +
+              String(GREEN_VALIDATION_HOUSES) +
+              " • " +
+              brainInfluence.mode,
         minute,
         quadrant,
         reason,
@@ -754,7 +1076,7 @@ async function computeGreenAuditState(): Promise<{
 
     if (!stillActive) {
       auditRows.push({
-        id: `green-${spin.id}`,
+        id: "green-" + String(spin.id),
         createdAt: spin.createdAt,
         confirmed,
         score,
@@ -771,8 +1093,8 @@ async function computeGreenAuditState(): Promise<{
             ? Number(whiteSpin.number)
             : null,
         reason: confirmed
-          ? `${reason} • confirmou na casa ${house}`
-          : `${reason} • não confirmou até +${GREEN_VALIDATION_HOUSES}`,
+          ? reason + " • confirmou na casa " + String(house)
+          : reason + " • nao confirmou ate +" + String(GREEN_VALIDATION_HOUSES),
       });
     }
 
@@ -780,25 +1102,37 @@ async function computeGreenAuditState(): Promise<{
   }
 
   if (chronological.length > 0) {
-    const latestState = computeGreenScore(chronological, auditRows);
-    latestBrainInfluence = latestState.brainInfluence;
+    latestGreenScoreState = computeGreenScore(chronological, auditRows);
+    latestBrainInfluence = latestGreenScoreState.brainInfluence;
   }
 
+  const greenAudit = auditRows
+    .reverse()
+    .slice(0, GREEN_AUDIT_OUTPUT_LIMIT)
+    .map((row, index) => ({
+      ...row,
+      id: row.id + "-" + String(index),
+    }));
+
+  const marketQuality = computeMarketQuality(
+    chronological,
+    latestGreenScoreState,
+    latestBrainInfluence,
+  );
+
   return {
-    greenAudit: auditRows
-      .reverse()
-      .slice(0, GREEN_AUDIT_OUTPUT_LIMIT)
-      .map((row, index) => ({
-        ...row,
-        id: `${row.id}-${index}`,
-      })),
+    greenAudit,
     activeGreenSignal,
     brainInfluence: latestBrainInfluence,
+    greenScoreState: latestGreenScoreState,
+    marketQuality,
+    historyDiagnostic: snapshot.diagnostic,
   };
 }
 
 router.get("/brain", async (_req, res): Promise<void> => {
-  const greenAuditState = await computeGreenAuditState();
+  const historySnapshot = await getHistorySnapshot(GREEN_AUDIT_BASE_LIMIT);
+  const greenAuditState = await computeGreenAuditState(historySnapshot);
 
   res.setHeader("Cache-Control", "no-store");
 
@@ -811,57 +1145,139 @@ router.get("/brain", async (_req, res): Promise<void> => {
       liveBrain: LIVE_BRAIN_WINDOW,
       pullersWindow: LIVE_PULLERS_WINDOW,
       auditOutput: GREEN_AUDIT_OUTPUT_LIMIT,
+      maxHistoryResponse: HISTORY_RESPONSE_LIMIT,
     },
+    historyDiagnostic: greenAuditState.historyDiagnostic,
+    marketQuality: greenAuditState.marketQuality,
+    greenScoreState: greenAuditState.greenScoreState,
     brainInfluence: greenAuditState.brainInfluence,
     activeGreenSignal: greenAuditState.activeGreenSignal,
     greenAudit: greenAuditState.greenAudit,
   });
 });
 
+router.get("/history-diagnostic", async (_req, res): Promise<void> => {
+  const historySnapshot = await getHistorySnapshot(HISTORY_RESPONSE_LIMIT);
+
+  res.setHeader("Cache-Control", "no-store");
+
+  res.json({
+    ok: true,
+    generatedAt: new Date(),
+    diagnostic: historySnapshot.diagnostic,
+    limits: {
+      defaultSpinsLimit: DEFAULT_SPINS_LIMIT,
+      maxHistoryResponse: HISTORY_RESPONSE_LIMIT,
+      brainContextLimit: BRAIN_CONTEXT_LIMIT,
+      liveBrainWindow: LIVE_BRAIN_WINDOW,
+      greenAuditBaseLimit: GREEN_AUDIT_BASE_LIMIT,
+    },
+    sample: {
+      firstReturnedAt: historySnapshot.diagnostic.firstReturnedAt,
+      lastReturnedAt: historySnapshot.diagnostic.lastReturnedAt,
+      oldestSavedAt: historySnapshot.diagnostic.oldestSavedAt,
+      newestSavedAt: historySnapshot.diagnostic.newestSavedAt,
+    },
+  });
+});
+
 router.get("/status", async (_req, res): Promise<void> => {
+  const historySnapshot = await getHistorySnapshot(HISTORY_RESPONSE_LIMIT);
+
   const [status, b35, greenAuditState] = await Promise.all([
     getStatus(),
     computeB35(),
-    computeGreenAuditState(),
+    computeGreenAuditState(historySnapshot),
   ]);
 
   const parsedStatus = GetVipStatusResponse.parse({ ...status, ...b35 });
 
+  const baseStatisticalStrength = toNumber(
+    (parsedStatus as any).percentageEngine?.statisticalStrength,
+    0,
+  );
+
+  const marketQuality = greenAuditState.marketQuality;
+  const brainInfluence = greenAuditState.brainInfluence;
+  const greenScoreState = greenAuditState.greenScoreState;
+  const historyDiagnostic = greenAuditState.historyDiagnostic;
+
+  const marketQualityBoost =
+    marketQuality.temperature === "premium"
+      ? 12
+      : marketQuality.temperature === "aquecido"
+        ? 8
+        : marketQuality.temperature === "neutro"
+          ? 2
+          : marketQuality.temperature === "perigoso"
+            ? -12
+            : -8;
+
+  const blockedPenalty =
+    marketQuality.shouldBlockGreen || brainInfluence.shouldHold ? -12 : 0;
+
+  const statisticalStrength = clampStrength(
+    baseStatisticalStrength * 0.48 +
+      brainInfluence.finalScore * 0.32 +
+      marketQuality.score * 0.2 +
+      marketQualityBoost +
+      blockedPenalty,
+  );
+
   const percentageEngine = {
     ...(parsedStatus as any).percentageEngine,
-    brainInfluence: greenAuditState.brainInfluence,
-    statisticalStrength: clampStrength(
-      toNumber((parsedStatus as any).percentageEngine?.statisticalStrength, 0) *
-        0.65 +
-        greenAuditState.brainInfluence.finalScore * 0.35,
-    ),
+    brainInfluence,
+    statisticalStrength,
+    marketQuality,
+    historyDiagnostic,
+    greenScoreState,
   };
+
+  res.setHeader("Cache-Control", "no-store");
 
   res.json({
     ...parsedStatus,
     percentageEngine,
-    brainInfluence: greenAuditState.brainInfluence,
+    brainInfluence,
+    marketQuality,
+    historyDiagnostic,
+    greenScoreState,
     greenAudit: greenAuditState.greenAudit,
     activeGreenSignal: greenAuditState.activeGreenSignal,
+    backendVersion: "B35AL VIP v5.4",
+    backendLimits: {
+      maxHistoryResponse: HISTORY_RESPONSE_LIMIT,
+      brainContextLimit: BRAIN_CONTEXT_LIMIT,
+      greenAuditBaseLimit: GREEN_AUDIT_BASE_LIMIT,
+      liveBrainWindow: LIVE_BRAIN_WINDOW,
+      pullersWindow: LIVE_PULLERS_WINDOW,
+    },
   });
 });
 
 router.post("/connect", async (req, res): Promise<void> => {
   connect();
+
   req.log.info("vip: connect requested");
+
   const status = await getStatus();
+
   res.json(ConnectVipStreamResponse.parse(status));
 });
 
 router.post("/disconnect", async (req, res): Promise<void> => {
   disconnect();
+
   req.log.info("vip: disconnect requested");
+
   const status = await getStatus();
+
   res.json(DisconnectVipStreamResponse.parse(status));
 });
 
 router.get("/debug-stream", async (_req, res): Promise<void> => {
   const result = await debugStream();
+
   res.json(GetVipDebugStreamResponse.parse(result));
 });
 
@@ -918,13 +1334,20 @@ router.get("/spins", async (req, res): Promise<void> => {
     return;
   }
 
-  const limit = query.data.limit ?? 60;
+  const requestedLimit = query.data.limit ?? DEFAULT_SPINS_LIMIT;
+  const limit = normalizeLimit(requestedLimit);
 
   const spins = await db
     .select()
     .from(spinsTable)
     .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
     .limit(limit);
+
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-B35-Requested-Limit", String(requestedLimit));
+  res.setHeader("X-B35-Applied-Limit", String(limit));
+  res.setHeader("X-B35-Returned", String(spins.length));
+  res.setHeader("X-B35-Max-Limit", String(HISTORY_RESPONSE_LIMIT));
 
   res.json(ListVipSpinsResponse.parse(spins));
 });
@@ -937,7 +1360,8 @@ router.get("/whites", async (req, res): Promise<void> => {
     return;
   }
 
-  const limit = query.data.limit ?? 60;
+  const requestedLimit = query.data.limit ?? DEFAULT_SPINS_LIMIT;
+  const limit = normalizeLimit(requestedLimit);
 
   const spins = await db
     .select()
@@ -946,11 +1370,19 @@ router.get("/whites", async (req, res): Promise<void> => {
     .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
     .limit(limit);
 
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-B35-Requested-Limit", String(requestedLimit));
+  res.setHeader("X-B35-Applied-Limit", String(limit));
+  res.setHeader("X-B35-Returned", String(spins.length));
+  res.setHeader("X-B35-Max-Limit", String(HISTORY_RESPONSE_LIMIT));
+
   res.json(ListVipWhitesResponse.parse(spins));
 });
 
 router.get("/stats", async (_req, res): Promise<void> => {
   const stats = await computeStats();
+
+  res.setHeader("Cache-Control", "no-store");
 
   res.json(GetVipStatsResponse.parse(stats));
 });
