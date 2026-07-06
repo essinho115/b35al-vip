@@ -4205,7 +4205,8 @@ export default function Home() {
                           </div>
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
-                            {item.status}
+                            {row.status.emoji} {row.decisionStatus} ·{" "}
+                            {row.decisionScore}/100
                           </div>
                         </div>
 
@@ -4338,7 +4339,6 @@ export default function Home() {
                 </div>
               </CardContent>
             </Card>
-
             <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
@@ -4444,6 +4444,7 @@ export default function Home() {
                 </div>
               </CardContent>
             </Card>
+            COLE O CARD "MELHORES DA CALCULADORA" AQUI
           </div>
         ) : tab === "bestTimes" ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
