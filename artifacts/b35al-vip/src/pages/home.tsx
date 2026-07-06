@@ -1253,6 +1253,26 @@ export default function Home() {
         historicalStrength * 0.58 + liveBoost * 0.42,
       );
 
+      const decisionScore = finalStrength;
+
+      const decisionStatus =
+        decisionScore >= 80
+          ? "MELHOR CALCULO"
+          : decisionScore >= 68
+            ? "FORTE"
+            : decisionScore >= 55
+              ? "BOM"
+              : decisionScore >= 42
+                ? "OBSERVAR"
+                : "FRACO";
+
+      const decisionEmoji =
+        decisionStatus === "MELHOR CALCULO" || decisionStatus === "FORTE"
+          ? "🟢"
+          : decisionStatus === "BOM" || decisionStatus === "OBSERVAR"
+            ? "🟡"
+            : "🔴";
+
       return {
         minute,
         projectedHour,
@@ -1262,6 +1282,9 @@ export default function Home() {
         whitePercent,
         historicalStrength,
         finalStrength,
+        decisionScore,
+        decisionStatus,
+        decisionEmoji,
         status: getListStatusFromDistance(distance),
       };
     })
@@ -4205,8 +4228,8 @@ export default function Home() {
                           </div>
 
                           <div className="mt-1 text-[10px] font-mono uppercase tracking-widest">
-                            {row.status.emoji} {row.decisionStatus} ·{" "}
-                            {row.decisionScore}/100
+                            {item.decisionEmoji} {item.decisionStatus} ·{" "}
+                            {item.decisionScore}/100
                           </div>
                         </div>
 
