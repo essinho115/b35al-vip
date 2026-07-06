@@ -414,65 +414,46 @@ function isWhiteResult(spin?: any | null) {
   return spin.color === "white" || Number(spin.number) === 0;
 }
 
-function getSignalStatusClass(status: string) {
-  if (status === "GREEN BRANCO") {
-    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
-  }
-
-  if (status === "GREEN CONTINUIDADE") {
-    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
-  }
-
-  if (status === "CONFIRMADO COM CONFLUÊNCIA") {
-    return "border-green-500/40 bg-green-500/15 text-green-300 shadow-[0_0_35px_rgba(34,197,94,0.18)]";
-  }
-
-  if (status === "OBSERVA FORTE") {
-    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
-  }
-
-  if (status === "RED" || status === "ENCERRADO SEM CONFIRMAÇÃO") {
-    return "border-red-500/40 bg-red-500/15 text-red-300 shadow-[0_0_35px_rgba(239,68,68,0.18)]";
-  }
-
-  if (
-    status === "VALIDANDO G1" ||
-    status === "VALIDANDO G0" ||
-    status === "BRANCO DUPLO EM OBSERVAÇÃO" ||
-    status === "PÓS-BRANCO ATIVO"
-  ) {
-    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
-  }
-
-  if (status === "PRÓXIMO") {
-    return "border-blue-500/35 bg-blue-500/10 text-blue-300 shadow-[0_0_35px_rgba(59,130,246,0.12)]";
-  }
-
-  return "border-white/10 bg-white/[0.035] text-muted-foreground";
-}
-
 function getSignalAccent(status: string) {
-  if (status === "GREEN BRANCO" || status === "GREEN CONTINUIDADE") {
+  const normalizedStatus = (status ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  if (normalizedStatus.includes("GREEN")) {
     return "white" as const;
   }
 
-  if (status === "CONFIRMADO COM CONFLUÊNCIA") return "green" as const;
-
-  if (status === "RED" || status === "ENCERRADO SEM CONFIRMAÇÃO") {
+  if (
+    normalizedStatus.includes("RED") ||
+    normalizedStatus.includes("ENCERRADO SEM CONFIRMACAO")
+  ) {
     return "red" as const;
   }
 
   if (
-    status === "VALIDANDO G1" ||
-    status === "VALIDANDO G0" ||
-    status === "OBSERVA FORTE" ||
-    status === "BRANCO DUPLO EM OBSERVAÇÃO" ||
-    status === "PÓS-BRANCO ATIVO"
+    normalizedStatus.includes("CONFIRMADO COM CONFLUENCIA") ||
+    normalizedStatus.includes("SINAL ATIVO") ||
+    normalizedStatus.includes("CONFLUENCIA FORTE")
+  ) {
+    return "green" as const;
+  }
+
+  if (
+    normalizedStatus.includes("VALIDANDO") ||
+    normalizedStatus.includes("OBSERVA FORTE") ||
+    normalizedStatus.includes("BRANCO DUPLO EM OBSERVACAO") ||
+    normalizedStatus.includes("POS-BRANCO ATIVO") ||
+    normalizedStatus.includes("JANELA POS-BRANCO") ||
+    normalizedStatus.includes("AGUARDANDO BRANCO ATE")
   ) {
     return "gold" as const;
   }
 
-  if (status === "PRÓXIMO") return "blue" as const;
+  if (normalizedStatus.includes("PROXIMO")) {
+    return "blue" as const;
+  }
+
   return "default" as const;
 }
 
@@ -3013,36 +2994,6 @@ export default function Home() {
                         : "red"
                   }
                 />
-
-                <PremiumMiniCard
-                  label="Cerebro 10K"
-                  value={
-                    fmtNumber(loadedBrainHistoryTotal) +
-                    "/" +
-                    fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)
-                  }
-                  detail={
-                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
-                      ? "10K carregado"
-                      : loadedBrainHistoryTotal > 0
-                        ? "base 10K em formacao | faltam " +
-                          fmtNumber(
-                            Math.max(
-                              0,
-                              LIVE_BRAIN_HISTORY_LIMIT -
-                                loadedBrainHistoryTotal,
-                            ),
-                          )
-                        : "aguardando historico"
-                  }
-                  accent={
-                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
-                      ? "green"
-                      : loadedBrainHistoryTotal > 0
-                        ? "gold"
-                        : "red"
-                  }
-                />
               </div>
             </div>
           </CardContent>
@@ -3059,6 +3010,18 @@ export default function Home() {
             }
           >
             <LayoutGrid className="h-4 w-4" /> Painel
+          </button>
+
+          <button
+            onClick={() => setTab("bestTimes")}
+            className={
+              "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
+              (tab === "bestTimes"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground")
+            }
+          >
+            <Activity className="h-4 w-4" /> Melhores Horários
           </button>
 
           <button
@@ -3083,18 +3046,6 @@ export default function Home() {
             }
           >
             <Calculator className="h-4 w-4" /> Calculadora do Branco
-          </button>
-
-          <button
-            onClick={() => setTab("bestTimes")}
-            className={
-              "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
-              (tab === "bestTimes"
-                ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
-            }
-          >
-            <Activity className="h-4 w-4" /> Melhores Horários
           </button>
 
           <button
