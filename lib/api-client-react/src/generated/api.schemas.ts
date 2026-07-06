@@ -228,7 +228,7 @@ export interface StatsResponse {
 export type ListVipSpinsParams = {
 /**
  * @minimum 1
- * @maximum 1000
+ * @maximum 10000
  */
 limit?: number;
 };
