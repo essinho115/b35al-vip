@@ -685,6 +685,7 @@ export default function Home() {
     | "panel"
     | "list"
     | "calculator"
+    | "bestTimes"
     | "mentor"
     | "brain"
     | "history"
@@ -1005,7 +1006,7 @@ export default function Home() {
 
   const universalPullers = [8, 11, 2, 3];
 
-  const nowMs = Date.now();
+  const browserNowMs = Date.now();
 
   const brainBaseSpins = brainHistory.length > 0 ? brainHistory : liveSpins;
 
@@ -1023,12 +1024,40 @@ export default function Home() {
     return timeA - timeB;
   });
 
+  /**
+   * PUXADORES 3H REAIS
+   *
+   * Agora a base da janela nao e mais o horario do navegador.
+   * A base passa a ser o horario do ultimo giro recebido.
+   *
+   * Isso evita erro quando:
+   * - a API atrasa
+   * - o painel fica aberto parado
+   * - o historico vem com horario diferente
+   * - voce importa historico antigo
+   */
+  const lastBrainSpin =
+    sortedBrainSpins.length > 0
+      ? sortedBrainSpins[sortedBrainSpins.length - 1]
+      : null;
+
+  const lastBrainSpinMs = lastBrainSpin
+    ? new Date(lastBrainSpin.createdAt).getTime()
+    : browserNowMs;
+
+  const pullerBaseMs =
+    Number.isFinite(lastBrainSpinMs) && lastBrainSpinMs > 0
+      ? lastBrainSpinMs
+      : browserNowMs;
+
+  const pullerStartMs = pullerBaseMs - LIVE_PULLERS_WINDOW_MS;
+
   const recentWhiteSpins = sortedBrainSpins.filter((spin) => {
     const time = new Date(spin.createdAt).getTime();
 
     if (!Number.isFinite(time)) return false;
 
-    return isWhiteResult(spin) && nowMs - time <= LIVE_PULLERS_WINDOW_MS;
+    return isWhiteResult(spin) && time >= pullerStartMs && time <= pullerBaseMs;
   });
 
   const preWhitePullerRecords = recentWhiteSpins
@@ -1700,21 +1729,44 @@ export default function Home() {
   })();
 
   const doubleWhiteDNA = (() => {
-    const lastWhiteItem = sortedBrainSpins
+    const whiteItems = sortedBrainSpins
       .map((spin, index) => ({
         spin,
         index,
       }))
-      .filter((item) => isWhiteResult(item.spin))
-      .at(-1);
+      .filter((item) => isWhiteResult(item.spin));
 
-    if (!lastWhiteItem) {
+    const strongestPuller =
+      relevantPullers.length > 0 ? relevantPullers[0] : null;
+
+    const pullerLabel = strongestPuller
+      ? String(strongestPuller.number) +
+        " (" +
+        String(strongestPuller.count) +
+        "x / 3h)"
+      : "sem puxador relevante";
+
+    const basePullersText =
+      relevantPullers.length > 0
+        ? relevantPullers
+            .slice(0, 4)
+            .map(
+              (item) => String(item.number) + " (" + String(item.count) + "x)",
+            )
+            .join(", ")
+        : "sem puxador 2x nas ultimas 3h";
+
+    if (whiteItems.length === 0) {
       return {
         active: false,
         status: "AGUARDANDO BRANCO",
+        readingStatus: "AGUARDANDO BRANCO",
+        resultStatus: "SEM CICLO",
         title: "Sem branco recente",
         house: "—",
         score: 0,
+        operationalScore: 0,
+        historicalScore: 0,
         confidence: 0,
         lastWhiteTime: "—",
         puller: "sem puxador",
@@ -1726,13 +1778,20 @@ export default function Home() {
       };
     }
 
+    const lastWhiteItem = whiteItems[whiteItems.length - 1];
+    const previousWhiteItem =
+      whiteItems.length >= 2 ? whiteItems[whiteItems.length - 2] : null;
+
     const lastWhite = lastWhiteItem.spin;
     const lastWhitePosition = lastWhiteItem.index;
+    const lastWhiteTime = fmtTime(lastWhite.createdAt);
+
+    const previousWhiteDistance = previousWhiteItem
+      ? lastWhiteItem.index - previousWhiteItem.index
+      : null;
+
     const spinsAfterWhite = sortedBrainSpins.slice(lastWhitePosition + 1);
     const housesAfterWhite = spinsAfterWhite.length;
-    const withinFourHouses = housesAfterWhite <= 4;
-    const immediateDouble = housesAfterWhite === 0;
-    const whiteReturned = spinsAfterWhite.some(isWhiteResult);
 
     const previousSpin =
       lastWhitePosition > 0 ? sortedBrainSpins[lastWhitePosition - 1] : null;
@@ -1745,7 +1804,9 @@ export default function Home() {
       ((pullerCounts[previousNumber] ?? 0) >= 2 ||
         relevantPullers.some((item) => item.number === previousNumber));
 
-    const hasRelevantPuller = hasPreviousPuller || relevantPullers.length > 0;
+    const finalPullerLabel = hasPreviousPuller
+      ? String(previousNumber) + " antes do branco"
+      : pullerLabel;
 
     const liveMarketStrong =
       panelScore >= 70 ||
@@ -1773,14 +1834,16 @@ export default function Home() {
 
     const absenceSupport = currentAbsence >= Math.max(8, averageGap * 0.7);
 
-    const score = clampStrength(
-      (hasRelevantPuller ? 24 : 0) +
-        (liveMarketStrong ? 24 : 0) +
+    const hasRelevantPuller = hasPreviousPuller || relevantPullers.length > 0;
+
+    const historicalScore = clampStrength(
+      20 +
+        (hasRelevantPuller ? 24 : 0) +
+        (liveMarketStrong ? 22 : 0) +
         (listSupport ? 16 : 0) +
         (calculatorSupport ? 14 : 0) +
         (quadrantSupport ? 10 : 0) +
-        (absenceSupport ? 8 : 0) +
-        (withinFourHouses ? 4 : 0),
+        (absenceSupport ? 8 : 0),
     );
 
     const confidence = clampStrength(
@@ -1790,77 +1853,397 @@ export default function Home() {
         (hasRelevantPuller ? 10 : 0),
     );
 
-    let status = "PÓS-BRANCO ATIVO";
-    let title = "Observando continuidade";
-    let decision = "observar ate 4 casas, sem confirmacao isolada";
-
-    if (!withinFourHouses && !whiteReturned) {
-      status = "ENCERRADO SEM CONFIRMAÇÃO";
-      title = "Janela pos-branco fechada";
-      decision = "passou de 4 casas sem novo branco";
-    } else if (whiteReturned) {
-      status = "GREEN CONTINUIDADE";
-      title = "Branco retornou na janela";
-      decision = "branco retornou dentro das 4 casas";
-    } else if (score >= 78 && confidence >= 70 && hasRelevantPuller) {
-      status = "CONFIRMADO COM CONFLUÊNCIA";
-      title = "DNA forte para continuidade";
-      decision =
-        "pos-branco confirmado por puxador + cerebro + mercado/lista/calculadora";
-    } else if (score >= 58 && hasRelevantPuller) {
-      status = "OBSERVA FORTE";
-      title = "Confluencia parcial";
-      decision = "tem puxador e contexto, mas ainda precisa confirmacao";
-    } else if (immediateDouble) {
-      status = "BRANCO DUPLO EM OBSERVAÇÃO";
-      title = "Possivel duplo imediato";
-      decision = "aguardando primeira casa apos o branco";
-    }
-
-    const houseLabel = withinFourHouses
-      ? String(housesAfterWhite) + "/4"
-      : "4/4+";
-
-    const pullerLabel = hasPreviousPuller
-      ? String(previousNumber) + " antes do branco"
-      : relevantPullers.length > 0
-        ? String(relevantPullers[0].number) +
-          " (" +
-          String(relevantPullers[0].count) +
-          "x)"
-        : "sem puxador relevante";
-
-    const reasons = [
-      "Ultimo branco: " + fmtTime(lastWhite.createdAt),
-      "Casa pos-branco: " + houseLabel,
-      "Puxador: " + pullerLabel,
+    const baseReasons = [
+      "Ultimo branco: " + lastWhiteTime,
+      "Puxador: " + finalPullerLabel,
+      "Puxadores pre-branco 3h: " + basePullersText,
       "Cerebro: " + brainStatusLabel + " | " + String(brainScore) + "/100",
       "Confianca: " + String(confidence) + "/100",
       "Mercado: " + brainMarketMode,
-      listSupport
-        ? "Lista B35AL apoia a janela atual"
-        : "Lista B35AL sem apoio forte agora",
-      calculatorSupport
-        ? "Calculadora do Branco apoia o minuto proximo"
-        : "Calculadora sem confirmacao proxima",
-      whiteReturned
-        ? "Novo branco ja retornou dentro da janela"
-        : "Ainda sem novo branco na janela pos-branco",
     ];
+
+    if (
+      previousWhiteDistance !== null &&
+      previousWhiteDistance >= 1 &&
+      previousWhiteDistance <= 4 &&
+      housesAfterWhite === 0
+    ) {
+      const isImmediateDouble = previousWhiteDistance === 1;
+
+      const greenStatus = isImmediateDouble
+        ? "GREEN BRANCO DUPLO"
+        : "GREEN RETORNO ATE 4 CASAS";
+
+      const greenHouse = isImmediateDouble
+        ? "1/4"
+        : String(previousWhiteDistance) + "/4";
+
+      return {
+        active: true,
+        status: greenStatus,
+        readingStatus: "GREEN CONFIRMADO",
+        resultStatus: greenStatus,
+        title: isImmediateDouble
+          ? "Branco duplo imediato confirmado"
+          : "Retorno do branco confirmado ate 4 casas",
+        house: greenHouse,
+        score: 100,
+        operationalScore: 100,
+        historicalScore,
+        confidence: 100,
+        lastWhiteTime,
+        puller: finalPullerLabel,
+        decision: isImmediateDouble
+          ? "O branco confirmou duplo imediato. Nova janela aberta a partir deste branco."
+          : "O branco retornou dentro da janela de ate 4 casas. Nova janela aberta a partir deste branco.",
+        reasons: [
+          ...baseReasons,
+          "Resultado operacional: " + greenStatus,
+          "Confirmou na casa: " + greenHouse,
+          "Nova janela pos-branco aberta a partir do branco das " +
+            lastWhiteTime +
+            ".",
+        ],
+      };
+    }
+
+    if (housesAfterWhite > 4) {
+      return {
+        active: false,
+        status: "RED POS-BRANCO",
+        readingStatus: "CICLO ENCERRADO",
+        resultStatus: "RED POS-BRANCO",
+        title: "Janela 4/4 encerrada sem novo branco",
+        house: "4/4+",
+        score: 0,
+        operationalScore: 0,
+        historicalScore,
+        confidence,
+        lastWhiteTime,
+        puller: finalPullerLabel,
+        decision:
+          "Ciclo encerrado. Passou de 4 casas sem novo branco. Nao perseguir mais este branco.",
+        reasons: [
+          ...baseReasons,
+          "Casa pos-branco: 4/4+",
+          "Resultado operacional: RED POS-BRANCO",
+          "Score operacional atual: 0/100",
+          "Score historico antes do fechamento: " +
+            String(historicalScore) +
+            "/100",
+          "Aguardar novo branco ou novo sinal independente da Lista B35AL.",
+        ],
+      };
+    }
+
+    if (housesAfterWhite === 0) {
+      return {
+        active: true,
+        status: "JANELA POS-BRANCO ABERTA",
+        readingStatus: "JANELA POS-BRANCO ABERTA",
+        resultStatus: "AGUARDANDO",
+        title: "Branco acabou de sair",
+        house: "0/4",
+        score: 0,
+        operationalScore: 0,
+        historicalScore,
+        confidence,
+        lastWhiteTime,
+        puller: finalPullerLabel,
+        decision:
+          "Novo branco abriu uma janela pos-branco. Aguardar casas 1 a 4 para validar branco duplo ou retorno.",
+        reasons: [
+          ...baseReasons,
+          "Casa pos-branco: 0/4",
+          "Resultado operacional: aguardando formar casas.",
+          "Score historico da confluencia: " + String(historicalScore) + "/100",
+        ],
+      };
+    }
+
+    const remainingHouses = Math.max(0, 4 - housesAfterWhite);
+
+    let operationalScore = historicalScore;
+
+    if (housesAfterWhite === 1) {
+      operationalScore += 8;
+    } else if (housesAfterWhite === 2) {
+      operationalScore += 5;
+    } else if (housesAfterWhite === 3) {
+      operationalScore += 2;
+    } else if (housesAfterWhite === 4) {
+      operationalScore -= 8;
+    }
+
+    operationalScore = clampStrength(operationalScore);
+
+    const hasStrongConfluence =
+      operationalScore >= 75 &&
+      confidence >= 70 &&
+      (hasRelevantPuller ||
+        listSupport ||
+        calculatorSupport ||
+        brainScore >= 70);
+
+    const hasMediumConfluence =
+      operationalScore >= 58 && confidence >= 55 && hasRelevantPuller;
+
+    const status = hasStrongConfluence
+      ? "SINAL ATIVO - CONFLUENCIA FORTE"
+      : hasMediumConfluence
+        ? "OBSERVA FORTE"
+        : "AGUARDANDO BRANCO ATE 4/4";
+
+    const title = hasStrongConfluence
+      ? "DNA forte, mas ainda aguardando branco"
+      : hasMediumConfluence
+        ? "Confluencia parcial na janela"
+        : "Janela pos-branco ativa";
 
     return {
       active: true,
       status,
+      readingStatus: hasStrongConfluence
+        ? "CONFLUENCIA FORTE"
+        : hasMediumConfluence
+          ? "OBSERVA FORTE"
+          : "JANELA ATIVA",
+      resultStatus: "AGUARDANDO BRANCO ATE 4/4",
       title,
-      house: houseLabel,
-      score,
+      house: String(housesAfterWhite) + "/4",
+      score: operationalScore,
+      operationalScore,
+      historicalScore,
       confidence,
-      lastWhiteTime: fmtTime(lastWhite.createdAt),
-      puller: pullerLabel,
-      decision,
-      reasons,
+      lastWhiteTime,
+      puller: finalPullerLabel,
+      decision:
+        "Janela pos-branco ativa. Restam " +
+        String(remainingHouses) +
+        " casas para confirmar branco duplo ou retorno. Se passar de 4 casas, vira RED POS-BRANCO.",
+      reasons: [
+        ...baseReasons,
+        "Casa pos-branco: " + String(housesAfterWhite) + "/4",
+        "Restam " + String(remainingHouses) + " casas para fechar a janela.",
+        "Score operacional atual: " + String(operationalScore) + "/100",
+        "Score historico da confluencia: " + String(historicalScore) + "/100",
+        "Resultado operacional: aguardando branco ate 4/4.",
+      ],
     };
   })();
+
+  const doubleWhiteOperationalScore = toNumber(
+    doubleWhiteDNA.operationalScore ?? doubleWhiteDNA.score,
+    0,
+  );
+
+  const doubleWhiteHistoricalScore = toNumber(
+    doubleWhiteDNA.historicalScore ?? doubleWhiteDNA.score,
+    0,
+  );
+
+  /**
+   * BASE DE MELHORES HORARIOS OPERACIONAIS
+   *
+   * Essa leitura nao olha somente quantidade de branco.
+   * Ela cruza:
+   * - amostra da hora
+   * - frequencia de branco
+   * - branco duplo
+   * - retorno ate 4 casas
+   * - puxadores antes do branco
+   * - forca atual do painel
+   */
+  const bestHourBuckets = Array.from({ length: 24 }).map((_, hour) => ({
+    hour,
+    total: 0,
+    whites: 0,
+    postWhiteReturns: 0,
+    doubleWhites: 0,
+    pullerCounts: {} as Record<number, number>,
+  }));
+
+  let previousWhiteIndexForBestHour: number | null = null;
+
+  sortedBrainSpins.forEach((spin, index) => {
+    const hour = getHourFromIso(spin.createdAt);
+
+    if (hour === null || hour === undefined || hour < 0 || hour > 23) {
+      return;
+    }
+
+    const bucket = bestHourBuckets[hour];
+
+    bucket.total += 1;
+
+    if (!isWhiteResult(spin)) {
+      return;
+    }
+
+    bucket.whites += 1;
+
+    const previousSpin = index > 0 ? sortedBrainSpins[index - 1] : null;
+    const previousNumber = Number(previousSpin?.number);
+
+    if (
+      previousSpin &&
+      !isWhiteResult(previousSpin) &&
+      Number.isFinite(previousNumber) &&
+      previousNumber > 0
+    ) {
+      bucket.pullerCounts[previousNumber] =
+        (bucket.pullerCounts[previousNumber] ?? 0) + 1;
+    }
+
+    if (previousWhiteIndexForBestHour !== null) {
+      const whiteDistance = index - previousWhiteIndexForBestHour;
+
+      if (whiteDistance === 1) {
+        bucket.doubleWhites += 1;
+      }
+
+      if (whiteDistance >= 1 && whiteDistance <= 4) {
+        bucket.postWhiteReturns += 1;
+      }
+    }
+
+    previousWhiteIndexForBestHour = index;
+  });
+
+  const bestOperationalHours = bestHourBuckets
+    .map((bucket) => {
+      const whitePercent =
+        bucket.total > 0 ? (bucket.whites / bucket.total) * 100 : 0;
+
+      const pullers = Object.entries(bucket.pullerCounts)
+        .map(([number, count]) => ({
+          number: Number(number),
+          count,
+        }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 4);
+
+      const topPullerCount = pullers[0]?.count ?? 0;
+
+      const sampleScore =
+        bucket.total >= 300
+          ? 20
+          : bucket.total >= 180
+            ? 16
+            : bucket.total >= 90
+              ? 10
+              : bucket.total >= 40
+                ? 5
+                : 0;
+
+      const frequencyBase =
+        overallWhitePercent > 0 ? overallWhitePercent : 6.66;
+
+      const frequencyScore = clampStrength((whitePercent / frequencyBase) * 28);
+
+      const postWhiteScore =
+        bucket.whites > 0
+          ? clampStrength((bucket.postWhiteReturns / bucket.whites) * 24)
+          : 0;
+
+      const doubleWhiteScore =
+        bucket.whites > 0
+          ? clampStrength((bucket.doubleWhites / bucket.whites) * 14)
+          : 0;
+
+      const pullerScore = clampStrength(Math.min(18, topPullerCount * 4));
+
+      const currentHourBoost =
+        currentHour === bucket.hour
+          ? clampStrength(panelScore * 0.12 + brainScore * 0.08)
+          : 0;
+
+      const finalScore = clampStrength(
+        8 +
+          sampleScore +
+          frequencyScore +
+          postWhiteScore +
+          doubleWhiteScore +
+          pullerScore +
+          currentHourBoost,
+      );
+
+      const status =
+        bucket.total < 40
+          ? "AMOSTRA BAIXA"
+          : finalScore >= 80
+            ? "FORTE"
+            : finalScore >= 65
+              ? "BOM"
+              : finalScore >= 50
+                ? "ATENCAO"
+                : "EVITAR";
+
+      const decision =
+        status === "FORTE"
+          ? "operavel com confirmacao"
+          : status === "BOM"
+            ? "boa janela, exigir confluencia"
+            : status === "ATENCAO"
+              ? "observar sem forcar entrada"
+              : status === "AMOSTRA BAIXA"
+                ? "pouca amostra"
+                : "evitar operacao";
+
+      const accent =
+        status === "FORTE"
+          ? "green"
+          : status === "BOM"
+            ? "blue"
+            : status === "ATENCAO"
+              ? "gold"
+              : status === "AMOSTRA BAIXA"
+                ? "default"
+                : "red";
+
+      return {
+        hour: bucket.hour,
+        label: String(bucket.hour).padStart(2, "0") + "h",
+        total: bucket.total,
+        whites: bucket.whites,
+        whitePercent,
+        postWhiteReturns: bucket.postWhiteReturns,
+        doubleWhites: bucket.doubleWhites,
+        pullers,
+        finalScore,
+        status,
+        decision,
+        accent: accent as "default" | "gold" | "green" | "red" | "blue",
+      };
+    })
+    .sort((a, b) => {
+      if (a.status === "AMOSTRA BAIXA" && b.status !== "AMOSTRA BAIXA") {
+        return 1;
+      }
+
+      if (b.status === "AMOSTRA BAIXA" && a.status !== "AMOSTRA BAIXA") {
+        return -1;
+      }
+
+      return b.finalScore - a.finalScore;
+    });
+
+  const currentOperationalHour =
+    currentHour === null || currentHour === undefined
+      ? null
+      : (bestOperationalHours.find((item) => item.hour === currentHour) ??
+        null);
+
+  const bestOperationalHour =
+    bestOperationalHours.find((item) => item.total >= 40) ?? null;
+
+  const strongOperationalHours = bestOperationalHours.filter(
+    (item) => item.status === "FORTE" || item.status === "BOM",
+  );
+
+  const avoidOperationalHours = bestOperationalHours.filter(
+    (item) => item.status === "EVITAR",
+  );
 
   const analysisReasons = [
     currentAbsence > averageGap
@@ -1896,8 +2279,10 @@ export default function Home() {
       doubleWhiteDNA.status +
       " | casa " +
       doubleWhiteDNA.house +
-      " | score " +
-      String(doubleWhiteDNA.score) +
+      " | operacional " +
+      String(doubleWhiteOperationalScore) +
+      "/100 | historico " +
+      String(doubleWhiteHistoricalScore) +
       "/100",
     "Modo de mercado: " + brainMarketMode,
     "Hora atual " +
@@ -1911,7 +2296,6 @@ export default function Home() {
       minuteTemperature,
     "Quadrante atual: " + currentQuadrant,
   ];
-
   if (loadingStatus && !status) {
     return (
       <div className="min-h-screen bg-[#030303] text-foreground p-8 flex flex-col gap-6">
@@ -2463,8 +2847,13 @@ export default function Home() {
 
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
                       <PremiumMiniCard
-                        label="Score DNA"
-                        value={String(doubleWhiteDNA.score) + "/100"}
+                        label="Score Operacional"
+                        value={
+                          String(
+                            doubleWhiteDNA.operationalScore ??
+                              doubleWhiteDNA.score,
+                          ) + "/100"
+                        }
                         detail={doubleWhiteDNA.status}
                         accent={getSignalAccent(doubleWhiteDNA.status)}
                       />
@@ -2490,9 +2879,9 @@ export default function Home() {
                       />
 
                       <PremiumMiniCard
-                        label="Puxador"
+                        label="Puxador Principal"
                         value={doubleWhiteDNA.puller}
-                        detail="pre-branco / 3h"
+                        detail="mais forte nas 3h"
                         accent={
                           doubleWhiteDNA.puller.includes("sem")
                             ? "default"
@@ -2606,7 +2995,44 @@ export default function Home() {
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
                       ? "10K carregado"
                       : loadedBrainHistoryTotal > 0
-                        ? "backend entregou menos"
+                        ? "base 10K em formacao | faltam " +
+                          fmtNumber(
+                            Math.max(
+                              0,
+                              LIVE_BRAIN_HISTORY_LIMIT -
+                                loadedBrainHistoryTotal,
+                            ),
+                          )
+                        : "aguardando historico"
+                  }
+                  accent={
+                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
+                      ? "green"
+                      : loadedBrainHistoryTotal > 0
+                        ? "gold"
+                        : "red"
+                  }
+                />
+
+                <PremiumMiniCard
+                  label="Cerebro 10K"
+                  value={
+                    fmtNumber(loadedBrainHistoryTotal) +
+                    "/" +
+                    fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)
+                  }
+                  detail={
+                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
+                      ? "10K carregado"
+                      : loadedBrainHistoryTotal > 0
+                        ? "base 10K em formacao | faltam " +
+                          fmtNumber(
+                            Math.max(
+                              0,
+                              LIVE_BRAIN_HISTORY_LIMIT -
+                                loadedBrainHistoryTotal,
+                            ),
+                          )
                         : "aguardando historico"
                   }
                   accent={
@@ -2657,6 +3083,18 @@ export default function Home() {
             }
           >
             <Calculator className="h-4 w-4" /> Calculadora do Branco
+          </button>
+
+          <button
+            onClick={() => setTab("bestTimes")}
+            className={
+              "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
+              (tab === "bestTimes"
+                ? "border-yellow-400 text-yellow-300"
+                : "border-transparent text-muted-foreground hover:text-foreground")
+            }
+          >
+            <Activity className="h-4 w-4" /> Melhores Horários
           </button>
 
           <button
@@ -2838,7 +3276,7 @@ export default function Home() {
 
                     <PremiumMiniCard
                       label="DNA Duplo"
-                      value={String(doubleWhiteDNA.score) + "/100"}
+                      value={String(doubleWhiteOperationalScore) + "/100"}
                       detail={doubleWhiteDNA.status}
                       accent={getSignalAccent(doubleWhiteDNA.status)}
                     />
@@ -3043,7 +3481,7 @@ export default function Home() {
 
                     <PremiumMiniCard
                       label="Score"
-                      value={String(doubleWhiteDNA.score) + "/100"}
+                      value={String(doubleWhiteOperationalScore) + "/100"}
                       detail="DNA do duplo"
                       accent={getSignalAccent(doubleWhiteDNA.status)}
                     />
@@ -3313,7 +3751,7 @@ export default function Home() {
 
                   <PremiumMiniCard
                     label="DNA Duplo"
-                    value={String(doubleWhiteDNA.score) + "/100"}
+                    value={String(doubleWhiteOperationalScore) + "/100"}
                     detail={doubleWhiteDNA.status}
                     accent={getSignalAccent(doubleWhiteDNA.status)}
                   />
@@ -3451,6 +3889,245 @@ export default function Home() {
               </CardContent>
             </Card>
           </div>
+        ) : tab === "bestTimes" ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
+            <Card className="xl:col-span-4 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
+              <CardContent className="p-5">
+                <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
+                  Base de Melhores Horários
+                </div>
+
+                <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  Operação por Hora
+                </h2>
+
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                  Esta base cruza histórico 10K, frequência de branco, retorno
+                  até 4 casas, branco duplo, puxadores e força atual do painel.
+                  O objetivo é separar horário operável de horário ruim.
+                </p>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <PremiumMiniCard
+                    label="Horário atual"
+                    value={
+                      currentOperationalHour
+                        ? currentOperationalHour.label
+                        : String(currentHour ?? "--") + "h"
+                    }
+                    detail={
+                      currentOperationalHour
+                        ? currentOperationalHour.status +
+                          " | " +
+                          currentOperationalHour.decision
+                        : "aguardando leitura"
+                    }
+                    accent={currentOperationalHour?.accent ?? "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Melhor hora"
+                    value={bestOperationalHour?.label ?? "—"}
+                    detail={
+                      bestOperationalHour
+                        ? bestOperationalHour.status +
+                          " | " +
+                          String(bestOperationalHour.finalScore) +
+                          "/100"
+                        : "sem base suficiente"
+                    }
+                    accent={bestOperationalHour?.accent ?? "default"}
+                  />
+
+                  <PremiumMiniCard
+                    label="Janelas boas"
+                    value={fmtNumber(strongOperationalHours.length)}
+                    detail="FORTE ou BOM"
+                    accent="green"
+                  />
+
+                  <PremiumMiniCard
+                    label="Evitar"
+                    value={fmtNumber(avoidOperationalHours.length)}
+                    detail="horários fracos"
+                    accent={avoidOperationalHours.length > 0 ? "red" : "green"}
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    Regra operacional
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-muted-foreground leading-relaxed">
+                    <div>
+                      <span className="text-green-300">FORTE:</span> pode operar
+                      somente com confirmação do DNA, Lista ou puxador.
+                    </div>
+
+                    <div>
+                      <span className="text-blue-300">BOM:</span> janela boa,
+                      mas exige confluência maior.
+                    </div>
+
+                    <div>
+                      <span className="text-yellow-300">ATENÇÃO:</span> apenas
+                      observar; não forçar entrada.
+                    </div>
+
+                    <div>
+                      <span className="text-red-300">EVITAR:</span> horário
+                      fraco ou ruim para leitura do branco.
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+                  <span>Ranking operacional por hora</span>
+                  <span className="text-yellow-300">
+                    base {fmtNumber(loadedBrainHistoryTotal)}/10K
+                  </span>
+                </CardTitle>
+              </CardHeader>
+
+              <CardContent className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {bestOperationalHours.slice(0, 12).map((item) => (
+                    <div
+                      key={item.hour}
+                      className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Horário
+                          </div>
+
+                          <div className="mt-1 text-3xl font-black font-mono text-white">
+                            {item.label}
+                          </div>
+
+                          <div className="mt-2">
+                            <Badge
+                              className={
+                                item.status === "FORTE"
+                                  ? "bg-green-500/15 text-green-300 border-green-500/30"
+                                  : item.status === "BOM"
+                                    ? "bg-blue-500/15 text-blue-300 border-blue-500/30"
+                                    : item.status === "ATENCAO"
+                                      ? "bg-yellow-500/15 text-yellow-300 border-yellow-500/30"
+                                      : item.status === "EVITAR"
+                                        ? "bg-red-500/15 text-red-300 border-red-500/30"
+                                        : "bg-white/10 text-muted-foreground border-white/10"
+                              }
+                            >
+                              {item.status}
+                            </Badge>
+                          </div>
+
+                          <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                            {item.decision}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            Score
+                          </div>
+
+                          <div className="mt-1 text-3xl font-black font-mono text-yellow-300">
+                            {item.finalScore}
+                          </div>
+
+                          <div className="text-[10px] text-muted-foreground">
+                            /100
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Giros
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {fmtNumber(item.total)}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Brancos
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {fmtNumber(item.whites)}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Taxa
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {fmtPercent(item.whitePercent, 1)}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Até 4 casas
+                          </div>
+                          <div className="text-sm font-black font-mono">
+                            {fmtNumber(item.postWhiteReturns)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Brancos duplos
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {fmtNumber(item.doubleWhites)}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-black/20 p-2">
+                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            Puxadores
+                          </div>
+                          <div className="text-xs font-black font-mono">
+                            {item.pullers.length > 0
+                              ? item.pullers
+                                  .map(
+                                    (puller) =>
+                                      String(puller.number) +
+                                      " (" +
+                                      String(puller.count) +
+                                      "x)",
+                                  )
+                                  .join(", ")
+                              : "sem puxador forte"}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {bestOperationalHours.length === 0 && (
+                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                      AINDA SEM BASE SUFICIENTE PARA MELHORES HORÁRIOS.
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         ) : tab === "mentor" ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-6">
             <Card className="xl:col-span-5 rounded-3xl border-yellow-500/25 bg-gradient-to-br from-[#11100b] via-card to-[#050505] shadow-[0_0_35px_rgba(234,179,8,0.10)]">
@@ -3565,7 +4242,7 @@ export default function Home() {
 
                   <PremiumMiniCard
                     label="DNA duplo"
-                    value={String(doubleWhiteDNA.score) + "/100"}
+                    value={String(doubleWhiteOperationalScore) + "/100"}
                     detail={doubleWhiteDNA.status}
                     accent={getSignalAccent(doubleWhiteDNA.status)}
                   />
@@ -3623,7 +4300,13 @@ export default function Home() {
                     loadedBrainHistoryTotal >= FULL_HISTORY_LIMIT
                       ? "10K recebido pelo frontend"
                       : loadedBrainHistoryTotal > 0
-                        ? "backend entregou menos que 10K"
+                        ? "base 10K em formacao | faltam " +
+                          fmtNumber(
+                            Math.max(
+                              0,
+                              FULL_HISTORY_LIMIT - loadedBrainHistoryTotal,
+                            ),
+                          )
                         : "aguardando backend"
                   }
                   accent={
@@ -3643,14 +4326,33 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Painel visual"
+                  label="Cerebro 10K"
                   value={
-                    fmtNumber(loadedPanelHistoryTotal) +
-                    " / " +
-                    fmtNumber(LIVE_PANEL_DISPLAY_LIMIT)
+                    fmtNumber(loadedBrainHistoryTotal) +
+                    "/" +
+                    fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)
                   }
-                  detail="ultimos 300 giros"
-                  accent="gold"
+                  detail={
+                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
+                      ? "10K carregado"
+                      : loadedBrainHistoryTotal > 0
+                        ? "base 10K em formacao | faltam " +
+                          fmtNumber(
+                            Math.max(
+                              0,
+                              LIVE_BRAIN_HISTORY_LIMIT -
+                                loadedBrainHistoryTotal,
+                            ),
+                          )
+                        : "aguardando historico"
+                  }
+                  accent={
+                    loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
+                      ? "green"
+                      : loadedBrainHistoryTotal > 0
+                        ? "gold"
+                        : "red"
+                  }
                 />
 
                 <PremiumMiniCard
@@ -3713,7 +4415,7 @@ export default function Home() {
 
               <PremiumMiniCard
                 label="DNA Duplo"
-                value={String(doubleWhiteDNA.score) + "/100"}
+                value={String(doubleWhiteOperationalScore) + "/100"}
                 detail={doubleWhiteDNA.status}
                 accent={getSignalAccent(doubleWhiteDNA.status)}
               />
@@ -3984,7 +4686,7 @@ export default function Home() {
 
               <PremiumMiniCard
                 label="DNA Duplo"
-                value={String(doubleWhiteDNA.score) + "/100"}
+                value={String(doubleWhiteOperationalScore) + "/100"}
                 detail={doubleWhiteDNA.status}
                 accent={getSignalAccent(doubleWhiteDNA.status)}
               />
