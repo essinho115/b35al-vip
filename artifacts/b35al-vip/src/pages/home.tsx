@@ -414,6 +414,43 @@ function isWhiteResult(spin?: any | null) {
   return spin.color === "white" || Number(spin.number) === 0;
 }
 
+function getSignalStatusClass(status: string) {
+  if (status === "GREEN BRANCO") {
+    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
+  }
+
+  if (status === "GREEN CONTINUIDADE") {
+    return "border-white/40 bg-white/15 text-white shadow-[0_0_35px_rgba(255,255,255,0.18)]";
+  }
+
+  if (status === "CONFIRMADO COM CONFLUÊNCIA") {
+    return "border-green-500/40 bg-green-500/15 text-green-300 shadow-[0_0_35px_rgba(34,197,94,0.18)]";
+  }
+
+  if (status === "OBSERVA FORTE") {
+    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
+  }
+
+  if (status === "RED" || status === "ENCERRADO SEM CONFIRMAÇÃO") {
+    return "border-red-500/40 bg-red-500/15 text-red-300 shadow-[0_0_35px_rgba(239,68,68,0.18)]";
+  }
+
+  if (
+    status === "VALIDANDO G1" ||
+    status === "VALIDANDO G0" ||
+    status === "BRANCO DUPLO EM OBSERVAÇÃO" ||
+    status === "PÓS-BRANCO ATIVO"
+  ) {
+    return "border-yellow-500/40 bg-yellow-500/15 text-yellow-300 shadow-[0_0_35px_rgba(234,179,8,0.16)]";
+  }
+
+  if (status === "PRÓXIMO") {
+    return "border-blue-500/35 bg-blue-500/10 text-blue-300 shadow-[0_0_35px_rgba(59,130,246,0.12)]";
+  }
+
+  return "border-white/10 bg-white/[0.035] text-muted-foreground";
+}
+
 function getSignalAccent(status: string) {
   const normalizedStatus = (status ?? "")
     .normalize("NFD")
