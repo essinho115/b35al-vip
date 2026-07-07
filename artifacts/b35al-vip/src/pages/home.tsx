@@ -1739,88 +1739,51 @@ export default function Home() {
     },
   );
 
-  const calculatorTargetRowsForPanel = visibleCalculatorTargets.map(
-    (row: any, index: number) => {
-      const rawTargetMinute =
-        row.targetMinute ??
-        row.minute ??
-        row.projectedMinute ??
-        row.target ??
-        null;
+  const cockpitNextTarget = calculatorTargetRowsForPanel[0] ?? null;
 
-      const targetMinute = toNumber(rawTargetMinute, -1);
+  const cockpitTargetDistance = cockpitNextTarget
+    ? toNumber(cockpitNextTarget.distance, 0)
+    : 0;
 
-      const targetHour = toNumber(
-        row.targetHour ?? row.projectedHour ?? currentHour,
-        currentHour ?? 0,
-      );
+  const cockpitTargetScore = cockpitNextTarget
+    ? toNumber(cockpitNextTarget.score, 0)
+    : 0;
 
-      const score = toNumber(row.decisionScore, 0);
-      const distance = toNumber(row.distance, 999);
+  const cockpitPanelScore = clampStrength(panelScore);
 
-      const targetTime =
-        targetMinute >= 0
-          ? String(targetHour).padStart(2, "0") +
-            ":" +
-            String(targetMinute).padStart(2, "0")
-          : "—";
+  const cockpitDecision =
+    cockpitPanelScore >= 75
+      ? {
+          badge: "ENTRADA FORTE",
+          label: "MOMENTO DE ENTRADA",
+          detail:
+            "Confluência alta entre painel, cérebro e calculadora. Priorize o próximo alvo.",
+          borderClass: "border-green-500/40",
+          bgClass: "bg-green-500/15",
+          textClass: "text-green-300",
+          barClass: "bg-green-500",
+        }
+      : cockpitPanelScore >= 55
+        ? {
+            badge: "OBSERVAR",
+            label: "PREPARAR ENTRADA",
+            detail:
+              "Sinais moderados. Acompanhe o próximo alvo e aguarde confirmação.",
+            borderClass: "border-yellow-500/40",
+            bgClass: "bg-yellow-500/15",
+            textClass: "text-yellow-300",
+            barClass: "bg-yellow-500",
+          }
+        : {
+            badge: "AGUARDAR",
+            label: "SEM ENTRADA CLARA",
+            detail: "Confluência baixa. Melhor aguardar um cenário mais forte.",
+            borderClass: "border-white/15",
+            bgClass: "bg-white/[0.04]",
+            textClass: "text-zinc-300",
+            barClass: "bg-white/40",
+          };
 
-      const statusLabel =
-        distance < 0
-          ? "VENCIDO"
-          : distance === 0
-            ? "AGORA"
-            : distance <= 2
-              ? "ATIVO"
-              : distance <= 15
-                ? "AGUARDANDO"
-                : "FUTURO";
-
-      const forceLabel =
-        score >= 80
-          ? "MUITO FORTE"
-          : score >= 68
-            ? "FORTE"
-            : score >= 55
-              ? "OBSERVA"
-              : "FRACO";
-
-      const baseReasons = [
-        row.reason,
-        row.label,
-        row.base,
-        row.pattern,
-        row.description,
-        row.inMentorList ? "Está na lista/manual do mentor" : null,
-        row.hasPuller ? "Tem puxador/confluência" : null,
-      ].filter(Boolean);
-
-      return {
-        key:
-          "calculator-target-" +
-          String(index) +
-          "-" +
-          String(targetTime) +
-          "-" +
-          String(score),
-        rank: index + 1,
-        targetTime,
-        targetMinute,
-        targetHour,
-        score,
-        distance,
-        statusLabel,
-        forceLabel,
-        inMentorList: Boolean(row.inMentorList),
-        hasPuller: Boolean(row.hasPuller),
-        reasons: baseReasons.slice(0, 3),
-      };
-    },
-  );
-
-  // COCKPIT PRINCIPAL V6 ENTRA AQUI
-
-  const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
