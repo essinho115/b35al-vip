@@ -1787,55 +1787,150 @@ export default function Home() {
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
-  const currentGreenValidation = {
-    active: Boolean(activeGreenSignal?.active),
-    score: toNumber(activeGreenSignal?.score, panelScore),
-    startedAt: activeGreenSignal?.startedAt
-      ? fmtDateTime(activeGreenSignal.startedAt)
-      : fmtDateTime(currentNow),
-    window: "ate " + String(GREEN_VALIDATION_HOUSES) + " casas",
-    currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
-    housesLeft: toNumber(
-      activeGreenSignal?.housesLeft,
-      GREEN_VALIDATION_HOUSES,
-    ),
-    status: activeGreenSignal?.status ?? "sem verde ativo no momento",
-    reasons: [
-      activeGreenSignal?.reason ?? getSemaphoreLabel(panelScore),
-      "Casa atual: " +
-        String(toNumber(activeGreenSignal?.currentHouse, 0)) +
-        " de " +
-        String(GREEN_VALIDATION_HOUSES),
-      "Faltam: " +
-        String(
-          toNumber(activeGreenSignal?.housesLeft, GREEN_VALIDATION_HOUSES),
-        ) +
-        " casas",
-      "Ausencia: " + String(currentAbsence) + " giros",
-      "Quadrante: " + String(activeGreenSignal?.quadrant ?? currentQuadrant),
-      "Cerebro: " + brainStatusLabel,
-      "Modo: " + brainMode,
-      "Mercado: " + brainMarketMode,
-      "Lista ativa: " +
-        (activeListItem
-          ? String(activeListItem.projectedHour ?? currentHour ?? 0).padStart(
-              2,
-              "0",
-            ) +
-            ":" +
-            String(activeListItem.minute).padStart(2, "0")
-          : "sem faixa ativa"),
-      "Puxadores pre-branco 3h: " +
-        (relevantPullers.length > 0
-          ? relevantPullers
-              .map(
-                (item) =>
-                  String(item.number) + " (" + String(item.count) + "x)",
-              )
-              .join(", ")
-          : "sem puxador relevante"),
-    ],
-  };
+  const greenAuditPanelAllRows = greenAuditRows.map(
+    (row: any, index: number) => {
+      const rawStatus = String(
+        row.status ??
+          row.result ??
+          row.outcome ??
+          row.validation ??
+          row.state ??
+          "",
+      ).toUpperCase();
+
+      const rawStage = String(
+        row.stage ?? row.gale ?? row.level ?? row.house ?? "",
+      ).toUpperCase();
+
+      const isRed =
+        rawStatus.includes("RED") ||
+        rawStatus.includes("LOSS") ||
+        rawStatus.includes("LOSE") ||
+        rawStatus.includes("PERDEU") ||
+        rawStatus.includes("FALHOU");
+
+      const isGreen =
+        rawStatus.includes("GREEN") ||
+        rawStatus.includes("WIN") ||
+        rawStatus.includes("GANHOU") ||
+        rawStatus.includes("ACERTOU");
+
+      const isG1 =
+        rawStatus.includes("G1") ||
+        rawStage.includes("G1") ||
+        String(row.gale ?? "").toUpperCase() === "1" ||
+        String(row.level ?? "").toUpperCase() === "1";
+
+      const statusType = isRed
+        ? "red"
+        : isGreen && isG1
+          ? "g1"
+          : isGreen
+            ? "green"
+            : "pending";
+
+      const statusLabel =
+        statusType === "red"
+          ? "RED"
+          : statusType === "g1"
+            ? "GREEN G1"
+            : statusType === "green"
+              ? "GREEN"
+              : "PENDENTE";
+
+      const statusClass =
+        statusType === "red"
+          ? "border-red-500/35 bg-red-500/10 text-red-300"
+          : statusType === "g1"
+            ? "border-yellow-500/35 bg-yellow-500/10 text-yellow-300"
+            : statusType === "green"
+              ? "border-green-500/35 bg-green-500/10 text-green-300"
+              : "border-blue-500/25 bg-blue-500/10 text-blue-300";
+
+      const targetMinute = toNumber(
+        row.targetMinute ?? row.minute ?? row.projectedMinute,
+        -1,
+      );
+
+      const targetHour = toNumber(
+        row.targetHour ?? row.projectedHour ?? row.hour ?? currentHour,
+        currentHour ?? 0,
+      );
+
+      const targetLabel =
+        typeof row.targetTime === "string"
+          ? row.targetTime
+          : typeof row.time === "string"
+            ? row.time
+            : targetMinute >= 0
+              ? String(targetHour).padStart(2, "0") +
+                ":" +
+                String(targetMinute).padStart(2, "0")
+              : row.createdAt
+                ? fmtDateTime(row.createdAt)
+                : "—";
+
+      const score = toNumber(
+        row.score ?? row.confidence ?? row.panelScore ?? row.decisionScore,
+        0,
+      );
+
+      const reason =
+        row.reason ??
+        row.message ??
+        row.description ??
+        row.label ??
+        "auditoria do sinal B35AL";
+
+      return {
+        key:
+          "green-audit-v6-" +
+          String(index) +
+          "-" +
+          String(targetLabel) +
+          "-" +
+          String(statusLabel),
+        rank: index + 1,
+        targetLabel,
+        statusType,
+        statusLabel,
+        statusClass,
+        score,
+        reason: String(reason),
+      };
+    },
+  );
+
+  const greenAuditPanelRows = greenAuditPanelAllRows.slice(0, 8);
+
+  const greenAuditTotal = greenAuditPanelAllRows.length;
+
+  const greenAuditGreenCount = greenAuditPanelAllRows.filter(
+    (row) => row.statusType === "green",
+  ).length;
+
+  const greenAuditG1Count = greenAuditPanelAllRows.filter(
+    (row) => row.statusType === "g1",
+  ).length;
+
+  const greenAuditRedCount = greenAuditPanelAllRows.filter(
+    (row) => row.statusType === "red",
+  ).length;
+
+  const greenAuditPendingCount = greenAuditPanelAllRows.filter(
+    (row) => row.statusType === "pending",
+  ).length;
+
+  const greenAuditClosedTotal =
+    greenAuditGreenCount + greenAuditG1Count + greenAuditRedCount;
+
+  const greenAuditWinRate =
+    greenAuditClosedTotal > 0
+      ? Math.round(
+          ((greenAuditGreenCount + greenAuditG1Count) / greenAuditClosedTotal) *
+            100,
+        )
+      : 0;
 
   const b35alLiveSignal = (() => {
     if (!activeListItem) {
@@ -3393,6 +3488,220 @@ export default function Home() {
             </div>
           </CardContent>
         </Card>
+
+        <Card className="mb-5 overflow-hidden rounded-[2rem] border border-green-500/20 bg-[#050505]/95 shadow-[0_0_60px_rgba(34,197,94,0.10)]">
+          <CardContent className="p-4 md:p-5">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-green-300">
+                    Auditoria V6
+                  </span>
+
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                    Green • G1 • Red • Pendente
+                  </span>
+                </div>
+
+                <div className="text-2xl md:text-3xl font-black uppercase tracking-tight text-white">
+                  ✅ Auditoria de Performance
+                </div>
+
+                <p className="mt-2 max-w-3xl text-sm text-zinc-400">
+                  Validação dos sinais do B35AL VIP com leitura de acerto, G1,
+                  reds e janelas pendentes.
+                </p>
+              </div>
+
+              <div className="rounded-[2rem] border border-green-500/25 bg-green-500/10 p-4 text-center xl:min-w-[170px]">
+                <div className="text-[10px] font-black uppercase tracking-widest text-green-300">
+                  Taxa auditada
+                </div>
+
+                <div className="mt-1 font-mono text-5xl font-black text-white">
+                  {greenAuditWinRate}%
+                </div>
+
+                <div className="text-xs text-zinc-400">
+                  {greenAuditClosedTotal} sinais fechados
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Total
+                </div>
+                <div className="mt-1 font-mono text-2xl font-black text-white">
+                  {greenAuditTotal}
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  sinais auditados
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-green-500/25 bg-green-500/10 p-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Green
+                </div>
+                <div className="mt-1 font-mono text-2xl font-black text-green-300">
+                  {greenAuditGreenCount}
+                </div>
+                <div className="text-[11px] text-zinc-400">seco</div>
+              </div>
+
+              <div className="rounded-2xl border border-yellow-500/25 bg-yellow-500/10 p-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Green G1
+                </div>
+                <div className="mt-1 font-mono text-2xl font-black text-yellow-300">
+                  {greenAuditG1Count}
+                </div>
+                <div className="text-[11px] text-zinc-400">recuperação</div>
+              </div>
+
+              <div className="rounded-2xl border border-red-500/25 bg-red-500/10 p-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Red
+                </div>
+                <div className="mt-1 font-mono text-2xl font-black text-red-300">
+                  {greenAuditRedCount}
+                </div>
+                <div className="text-[11px] text-zinc-400">perdas</div>
+              </div>
+
+              <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-3">
+                <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                  Pendente
+                </div>
+                <div className="mt-1 font-mono text-2xl font-black text-blue-300">
+                  {greenAuditPendingCount}
+                </div>
+                <div className="text-[11px] text-zinc-400">em validação</div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-[0.8fr_1.2fr]">
+              <div className="rounded-[1.5rem] border border-white/10 bg-black/30 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                      Sinal ativo
+                    </div>
+
+                    <div className="text-lg font-black text-white">
+                      {currentGreenValidation.active
+                        ? "Validação em andamento"
+                        : "Sem verde ativo"}
+                    </div>
+                  </div>
+
+                  <span
+                    className={
+                      "rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-widest " +
+                      (currentGreenValidation.active
+                        ? "border-green-500/30 bg-green-500/10 text-green-300"
+                        : "border-white/10 bg-white/[0.04] text-zinc-400")
+                    }
+                  >
+                    {currentGreenValidation.active ? "ATIVO" : "OFF"}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                    <div className="text-[10px] font-black uppercase text-zinc-500">
+                      Casa atual
+                    </div>
+                    <div className="mt-1 font-mono text-xl font-black text-white">
+                      {currentGreenValidation.currentHouse}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                    <div className="text-[10px] font-black uppercase text-zinc-500">
+                      Faltam
+                    </div>
+                    <div className="mt-1 font-mono text-xl font-black text-white">
+                      {currentGreenValidation.housesLeft}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 text-xs leading-relaxed text-zinc-400">
+                  {currentGreenValidation.status}
+                </div>
+              </div>
+
+              <div className="rounded-[1.5rem] border border-white/10 bg-black/30 p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                      Últimos sinais auditados
+                    </div>
+
+                    <div className="text-sm font-semibold text-zinc-300">
+                      Amostra recente do desempenho operacional.
+                    </div>
+                  </div>
+
+                  <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                    Top {greenAuditPanelRows.length}
+                  </div>
+                </div>
+
+                {greenAuditPanelRows.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {greenAuditPanelRows.map((audit) => (
+                      <div
+                        key={audit.key}
+                        className="rounded-2xl border border-white/10 bg-white/[0.03] p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                              Alvo #{audit.rank}
+                            </div>
+
+                            <div className="mt-1 font-mono text-xl font-black text-white">
+                              {audit.targetLabel}
+                            </div>
+                          </div>
+
+                          <span
+                            className={
+                              "rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-wide " +
+                              audit.statusClass
+                            }
+                          >
+                            {audit.statusLabel}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                          <div className="truncate text-[11px] text-zinc-400">
+                            {audit.reason}
+                          </div>
+
+                          <div className="font-mono text-xs font-black text-yellow-200">
+                            {audit.score > 0 ? String(audit.score) + "%" : "—"}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-zinc-400">
+                    Ainda não há sinais auditados suficientes. O painel vai
+                    preencher esta área conforme os sinais forem validados.
+                  </div>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="mb-5 overflow-hidden rounded-[2rem] border border-yellow-500/30 bg-gradient-to-br from-[#12100a] via-[#070707] to-[#030303] shadow-[0_0_65px_rgba(234,179,8,0.14)]">
           <CardContent className="p-4 md:p-5">
             <div className="grid grid-cols-1 xl:grid-cols-[1.1fr_0.9fr] gap-4">
