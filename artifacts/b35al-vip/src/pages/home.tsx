@@ -65,10 +65,10 @@ const REFETCH_INTERVAL = 4000;
  * puxadores, branco duplo e leitura pós-branco.
  *
  * REGRA:
- * não usar os 300 giros visuais como base do cérebro quando o backend entregar 10K.
+ * não usar os 300 giros visuais como base do cérebro quando o backend entregar 3000.
  */
 const LIVE_PANEL_DISPLAY_LIMIT = 300;
-const LIVE_BRAIN_HISTORY_LIMIT = 10000;
+const LIVE_BRAIN_HISTORY_LIMIT = 3000;
 
 // Compatibilidade com nomes antigos.
 const LIVE_HISTORY_LIMIT = LIVE_PANEL_DISPLAY_LIMIT;
@@ -971,7 +971,7 @@ export default function Home() {
   /**
    * Separação oficial:
    * liveSpins: 300 giros para visual.
-   * brainHistory: 10K para cérebro.
+   * brainHistory: 3000 para cérebro.
    */
   const liveSpins = Array.isArray(spins) ? spins : [];
   const brainHistory = Array.isArray(historySpins) ? historySpins : [];
@@ -1001,19 +1001,19 @@ export default function Home() {
       : 0;
 
   useEffect(() => {
-    console.log("[B35 FRONT 10K]", {
+    console.log("[B35 FRONT 3000]", {
       painel300: loadedPanelHistoryTotal,
-      cerebro10k: loadedBrainHistoryTotal,
+      cerebro3000: loadedBrainHistoryTotal,
       historyRows: historyRows.length,
       fallback300: historyUsingFallback,
       limitePainel: LIVE_PANEL_DISPLAY_LIMIT,
       limiteCerebro: LIVE_BRAIN_HISTORY_LIMIT,
       observacao:
         loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
-          ? "OK: frontend recebeu 10K"
+          ? "OK: frontend recebeu 3000 giros"
           : loadedBrainHistoryTotal > 0
-            ? "ATENCAO: frontend pediu 10K, mas recebeu menos. Ver backend/API."
-            : "AGUARDANDO: historico 10K ainda nao chegou no hook.",
+            ? "ATENCAO: frontend pediu 3000 giros, mas recebeu menos. Ver backend/API."
+            : "AGUARDANDO: historico 3000 ainda nao chegou no hook.",
     });
   }, [
     loadedPanelHistoryTotal,
@@ -1861,7 +1861,9 @@ export default function Home() {
   const calculatorMasterRows = [
     cockpitNextTarget,
     bestCalculatorTarget,
-    ...(Array.isArray(calculatorTargetRowsForPanel) ? calculatorTargetRowsForPanel : []),
+    ...(Array.isArray(calculatorTargetRowsForPanel)
+      ? calculatorTargetRowsForPanel
+      : []),
     ...(Array.isArray(calculatorDecisionRows) ? calculatorDecisionRows : []),
   ].filter(Boolean);
 
@@ -1971,7 +1973,7 @@ export default function Home() {
         ? "Regra operacional: observar o próximo giro e esperar confirmação antes de entrar."
         : "Regra operacional: não forçar entrada enquanto o mercado não confirmar.",
   ];
-  
+
   const cockpitTargetDistance = cockpitNextTarget
     ? toNumber(cockpitNextTarget.distance, 0)
     : 0;
@@ -4677,7 +4679,7 @@ export default function Home() {
                   <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
                     <div>
                       <div className="text-[10px] font-mono uppercase tracking-[0.28em]">
-                        DNA do Branco Duplo - Pos-Branco 10K
+                        DNA do Branco Duplo - Pos-Branco 3000
                       </div>
 
                       <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
@@ -4702,7 +4704,7 @@ export default function Home() {
 
                       <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
                         Analisa branco duplo imediato e retorno ate 4 casas,
-                        usando historico 10K, ultimos 300 giros, puxadores 3h,
+                        usando historico 3000, ultimos 300 giros, puxadores 3h,
                         Lista B35AL, Calculadora e Cerebro Adaptativo.
                       </div>
                     </div>
@@ -4847,7 +4849,7 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Cerebro 10K"
+                  label="Cérebro 3000"
                   value={
                     fmtNumber(loadedBrainHistoryTotal) +
                     "/" +
@@ -4855,9 +4857,9 @@ export default function Home() {
                   }
                   detail={
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
-                      ? "10K carregado"
+                      ? "3000 carregado"
                       : loadedBrainHistoryTotal > 0
-                        ? "base 10K em formacao | faltam " +
+                        ? "base 3000 em formacao | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -4962,7 +4964,7 @@ export default function Home() {
                 : "border-transparent text-muted-foreground hover:text-foreground")
             }
           >
-            <Eye className="h-4 w-4" /> Historico 10K
+            <Eye className="h-4 w-4" /> Historico 3000
           </button>
 
           <button
@@ -5782,7 +5784,8 @@ export default function Home() {
                       🧠 Card Mestre de Decisão
                     </CardTitle>
                     <p className="mt-1 text-sm text-zinc-400">
-                      Leitura final da calculadora + cockpit para evitar sinal confuso ou entrada travada.
+                      Leitura final da calculadora + cockpit para evitar sinal
+                      confuso ou entrada travada.
                     </p>
                   </div>
 
@@ -5816,7 +5819,9 @@ export default function Home() {
                     <div className="mt-3 flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
                       <span className="text-sm text-zinc-400">Força</span>
                       <span className="text-xl font-black text-yellow-300">
-                        {masterTargetScore > 0 ? `${masterTargetScore.toFixed(0)}%` : "—"}
+                        {masterTargetScore > 0
+                          ? `${masterTargetScore.toFixed(0)}%`
+                          : "—"}
                       </span>
                     </div>
 
@@ -6187,9 +6192,10 @@ export default function Home() {
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Esta base cruza histórico 10K, frequência de branco, retorno
-                  até 4 casas, branco duplo, puxadores e força atual do painel.
-                  O objetivo é separar horário operável de horário ruim.
+                  Esta base cruza histórico client/src/pages/home.tsx,
+                  frequência de branco, retorno até 4 casas, branco duplo,
+                  puxadores e força atual do painel. O objetivo é separar
+                  horário operável de horário ruim.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
@@ -6375,7 +6381,8 @@ export default function Home() {
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
                   <span>Ranking operacional por hora</span>
                   <span className="text-yellow-300">
-                    base {fmtNumber(loadedBrainHistoryTotal)}/10K
+                    base {fmtNumber(loadedBrainHistoryTotal)}
+                    /client/src/pages/home.tsx
                   </span>
                 </CardTitle>
               </CardHeader>
@@ -6685,7 +6692,8 @@ export default function Home() {
             <Card className="xl:col-span-12 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Base Historica 10K carregada para o Cerebro
+                  Base Historica client/src/pages/home.tsx carregada para o
+                  Cerebro
                 </CardTitle>
               </CardHeader>
 
@@ -6699,9 +6707,9 @@ export default function Home() {
                   }
                   detail={
                     loadedBrainHistoryTotal >= FULL_HISTORY_LIMIT
-                      ? "10K recebido pelo frontend"
+                      ? "client/src/pages/home.tsx recebido pelo frontend"
                       : loadedBrainHistoryTotal > 0
-                        ? "base 10K em formacao | faltam " +
+                        ? "base client/src/pages/home.tsx em formacao | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -6727,7 +6735,7 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Cerebro 10K"
+                  label="Cérebro 3000"
                   value={
                     fmtNumber(loadedBrainHistoryTotal) +
                     "/" +
@@ -6735,9 +6743,9 @@ export default function Home() {
                   }
                   detail={
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
-                      ? "10K carregado"
+                      ? "3000 carregado"
                       : loadedBrainHistoryTotal > 0
-                        ? "base 10K em formacao | faltam " +
+                        ? "base 3000 em formacao | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -6758,7 +6766,7 @@ export default function Home() {
 
                 <PremiumMiniCard
                   label="Base usada"
-                  value={historyUsingFallback ? "300 fallback" : "10K cerebro"}
+                  value={historyUsingFallback ? "300 fallback" : "3000 cerebro"}
                   detail={
                     historyUsingFallback
                       ? "frontend caiu no historico curto"
@@ -6789,7 +6797,7 @@ export default function Home() {
                 detail={
                   historyUsingFallback
                     ? "tabela usando 300 ao vivo"
-                    : "base historica 10K"
+                    : "base historica 3000"
                 }
                 accent={
                   loadedBrainHistoryTotal >= FULL_HISTORY_LIMIT
@@ -6826,7 +6834,7 @@ export default function Home() {
               <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between gap-3">
                   <span>
-                    Historico 10K - hora completa, quadrante e horario
+                    Historico 3000 - hora completa, quadrante e horario
                   </span>
 
                   <span className="text-yellow-300">
@@ -6904,7 +6912,7 @@ export default function Home() {
 
                     {historyUsingFallback && historyRows.length > 0 && (
                       <div className="p-3 text-center text-[10px] text-yellow-300 font-mono uppercase tracking-widest bg-yellow-500/10 border-t border-yellow-500/20">
-                        Base 10K ainda nao retornou a tabela completa. Exibindo
+                        Base 3000 ainda nao retornou a tabela completa. Exibindo
                         os 300 giros ao vivo como fallback.
                       </div>
                     )}
