@@ -1825,6 +1825,153 @@ export default function Home() {
 
   const cockpitNextTarget = calculatorTargetRowsForPanel[0] ?? null;
 
+  const getMasterValue = (row: any, keys: string[]) => {
+    if (!row) return null;
+
+    for (const key of keys) {
+      if (row[key] !== undefined && row[key] !== null && row[key] !== "") {
+        return row[key];
+      }
+    }
+
+    return null;
+  };
+
+  const getMasterNumber = (row: any, keys: string[]) => {
+    const value = getMasterValue(row, keys);
+
+    if (value === null || value === undefined) return null;
+
+    const parsed =
+      typeof value === "number"
+        ? value
+        : Number(String(value).replace("%", "").replace(",", "."));
+
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const getMasterText = (row: any, keys: string[]) => {
+    const value = getMasterValue(row, keys);
+
+    if (value === null || value === undefined) return null;
+
+    return String(value);
+  };
+
+  const calculatorMasterRows = [
+    cockpitNextTarget,
+    bestCalculatorTarget,
+    ...(Array.isArray(calculatorTargetRowsForPanel) ? calculatorTargetRowsForPanel : []),
+    ...(Array.isArray(calculatorDecisionRows) ? calculatorDecisionRows : []),
+  ].filter(Boolean);
+
+  const masterBestTarget = calculatorMasterRows[0] ?? null;
+
+  const masterTargetTime =
+    getMasterText(masterBestTarget, [
+      "targetTime",
+      "time",
+      "hour",
+      "minute",
+      "target",
+      "scheduledAt",
+      "label",
+    ]) ?? "Sem alvo ativo";
+
+  const masterTargetScore =
+    getMasterNumber(masterBestTarget, [
+      "score",
+      "confidence",
+      "strength",
+      "power",
+      "percentage",
+      "probability",
+    ]) ?? 0;
+
+  const masterTargetStatus =
+    getMasterText(masterBestTarget, [
+      "status",
+      "decision",
+      "action",
+      "signal",
+      "level",
+    ]) ?? "";
+
+  const masterTargetReason =
+    getMasterText(masterBestTarget, [
+      "reason",
+      "description",
+      "summary",
+      "explanation",
+      "note",
+      "details",
+    ]) ?? "";
+
+  const hasMasterTarget = Boolean(masterBestTarget);
+
+  const masterDecision = !hasMasterTarget
+    ? {
+        label: "AGUARDA",
+        icon: "🔵",
+        badge: "Sem alvo forte",
+        className:
+          "border-blue-500/30 bg-blue-500/10 text-blue-100 shadow-blue-500/10",
+        description:
+          "A calculadora ainda não encontrou um alvo forte o suficiente para liberar entrada.",
+      }
+    : masterTargetScore >= 80 ||
+        masterTargetStatus.toLowerCase().includes("entra") ||
+        masterTargetStatus.toLowerCase().includes("forte")
+      ? {
+          label: "ENTRA",
+          icon: "🟢",
+          badge: "Entrada liberada",
+          className:
+            "border-emerald-500/40 bg-emerald-500/10 text-emerald-100 shadow-emerald-500/10",
+          description:
+            "Existe confluência forte no alvo atual. Entrada permitida com proteção no branco e controle de risco.",
+        }
+      : masterTargetScore >= 60 ||
+          masterTargetStatus.toLowerCase().includes("observa")
+        ? {
+            label: "OBSERVA FORTE",
+            icon: "🟡",
+            badge: "Atenção ao alvo",
+            className:
+              "border-amber-500/40 bg-amber-500/10 text-amber-100 shadow-amber-500/10",
+            description:
+              "O alvo tem força, mas ainda precisa de confirmação ao vivo antes de liberar entrada.",
+          }
+        : {
+            label: "AGUARDA",
+            icon: "🔵",
+            badge: "Mercado em leitura",
+            className:
+              "border-sky-500/30 bg-sky-500/10 text-sky-100 shadow-sky-500/10",
+            description:
+              "Existe alvo no radar, mas a força atual ainda não justifica entrada.",
+          };
+
+  const masterBrainLog = [
+    hasMasterTarget
+      ? `Alvo principal detectado: ${masterTargetTime}.`
+      : "Nenhum alvo forte ativo neste momento.",
+    hasMasterTarget && masterTargetScore > 0
+      ? `Força estimada da calculadora: ${masterTargetScore.toFixed(0)}%.`
+      : "Força ainda sem leitura numérica confiável.",
+    masterTargetStatus
+      ? `Status interno recebido: ${masterTargetStatus}.`
+      : "Status interno não informado pela calculadora.",
+    masterTargetReason
+      ? `Motivo técnico: ${masterTargetReason}.`
+      : "Aguardando mais confluências para explicar a decisão com precisão.",
+    masterDecision.label === "ENTRA"
+      ? "Regra operacional: entrar somente dentro da janela válida, com proteção no branco e sem perseguir sinal vencido."
+      : masterDecision.label === "OBSERVA FORTE"
+        ? "Regra operacional: observar o próximo giro e esperar confirmação antes de entrar."
+        : "Regra operacional: não forçar entrada enquanto o mercado não confirmar.",
+  ];
+  
   const cockpitTargetDistance = cockpitNextTarget
     ? toNumber(cockpitNextTarget.distance, 0)
     : 0;
@@ -5626,6 +5773,97 @@ export default function Home() {
                 </div>
               </CardContent>
             </Card>
+
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-12 overflow-hidden rounded-3xl border border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-xl shadow-black/20">
+              <CardHeader className="border-b border-white/10 pb-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 text-xl text-white">
+                      🧠 Card Mestre de Decisão
+                    </CardTitle>
+                    <p className="mt-1 text-sm text-zinc-400">
+                      Leitura final da calculadora + cockpit para evitar sinal confuso ou entrada travada.
+                    </p>
+                  </div>
+
+                  <div
+                    className={`rounded-2xl border px-4 py-3 text-center shadow-lg ${masterDecision.className}`}
+                  >
+                    <div className="text-xs uppercase tracking-[0.25em] opacity-80">
+                      Decisão
+                    </div>
+                    <div className="mt-1 text-2xl font-black">
+                      {masterDecision.icon} {masterDecision.label}
+                    </div>
+                    <div className="mt-1 text-xs font-semibold opacity-90">
+                      {masterDecision.badge}
+                    </div>
+                  </div>
+                </div>
+              </CardHeader>
+
+              <CardContent className="grid gap-4 pt-5 lg:grid-cols-12">
+                <div className="lg:col-span-4">
+                  <div className="rounded-3xl border border-white/10 bg-black/30 p-4">
+                    <div className="text-xs uppercase tracking-[0.25em] text-zinc-500">
+                      Alvo atual
+                    </div>
+
+                    <div className="mt-3 text-3xl font-black text-white">
+                      {masterTargetTime}
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                      <span className="text-sm text-zinc-400">Força</span>
+                      <span className="text-xl font-black text-yellow-300">
+                        {masterTargetScore > 0 ? `${masterTargetScore.toFixed(0)}%` : "—"}
+                      </span>
+                    </div>
+
+                    <p className="mt-4 text-sm leading-relaxed text-zinc-300">
+                      {masterDecision.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-8">
+                  <div className="rounded-3xl border border-white/10 bg-black/30 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs uppercase tracking-[0.25em] text-zinc-500">
+                          Log do cérebro
+                        </div>
+                        <div className="mt-1 text-sm text-zinc-400">
+                          Explicação da decisão em linguagem operacional.
+                        </div>
+                      </div>
+
+                      <div className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-xs font-bold text-yellow-200">
+                        Ao vivo
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {masterBrainLog.map((item, index) => (
+                        <div
+                          key={`${item}-${index}`}
+                          className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-zinc-300"
+                        >
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-yellow-500/10 text-xs font-black text-yellow-300">
+                            {index + 1}
+                          </span>
+                          <span className="leading-relaxed">{item}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
