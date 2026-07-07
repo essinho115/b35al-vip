@@ -2755,90 +2755,124 @@ export default function Home() {
       </div>
 
       <div className="relative z-10">
-        <header className="mb-5 rounded-[2rem] border border-yellow-500/30 bg-gradient-to-r from-[#030303] via-[#11100b] to-[#050505] p-4 shadow-[0_0_75px_rgba(234,179,8,0.16)] backdrop-blur overflow-hidden relative">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(234,179,8,0.18),transparent_34%),radial-gradient(circle_at_top_right,rgba(245,197,66,0.10),transparent_30%)]" />
+        <header className="mb-5 relative overflow-hidden rounded-[2rem] border border-yellow-500/25 bg-[#050505]/95 p-4 md:p-5 shadow-[0_0_90px_rgba(234,179,8,0.14)] backdrop-blur">
+          <div className="pointer-events-none absolute inset-0">
+            <div className="absolute -top-40 -left-32 h-96 w-96 rounded-full bg-yellow-500/20 blur-3xl" />
+            <div className="absolute -top-32 right-0 h-[30rem] w-[30rem] rounded-full bg-yellow-700/10 blur-3xl" />
+            <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-white/5 blur-3xl" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(234,179,8,0.18),transparent_30%),radial-gradient(circle_at_top_right,rgba(255,255,255,0.06),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.035),transparent_45%)]" />
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-yellow-400/70 to-transparent" />
+          </div>
 
-          <div className="relative z-10 flex flex-col gap-4">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="relative h-16 w-16 shrink-0 rounded-2xl border border-yellow-500/50 bg-yellow-500/10 shadow-[0_0_35px_rgba(234,179,8,0.28)] flex items-center justify-center">
-                  <div className="absolute inset-1 rounded-xl border border-yellow-500/25" />
+          <div className="relative z-10 flex flex-col gap-5">
+            <div className="flex flex-col gap-3 border-b border-white/10 pb-4 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-[0.22em] text-zinc-400">
+                <span className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-yellow-300 shadow-[0_0_18px_rgba(234,179,8,0.14)]">
+                  B35AL VIP V6
+                </span>
+
+                <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-green-300">
+                  Live Analytics
+                </span>
+
+                <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
+                  Cérebro Adaptativo
+                </span>
+
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                  Betou Double VIP
+                </span>
+
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                  Brasília • {fmtTime(currentNow)}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-[0.18em]">
+                <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-yellow-200">
+                  Painel {fmtNumber(loadedPanelHistoryTotal)}/
+                  {fmtNumber(LIVE_PANEL_DISPLAY_LIMIT)}
+                </span>
+
+                <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-200">
+                  Cérebro {fmtNumber(loadedBrainHistoryTotal)}/
+                  {fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)}
+                </span>
+
+                <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-white">
+                  Pós-branco até 4 casas
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-start gap-4">
+                <div className="relative h-20 w-20 shrink-0 rounded-[1.6rem] border border-yellow-500/50 bg-gradient-to-br from-yellow-500/20 via-yellow-500/5 to-black shadow-[0_0_45px_rgba(234,179,8,0.28)] flex items-center justify-center">
+                  <div className="absolute inset-1 rounded-[1.25rem] border border-yellow-500/25" />
+                  <div className="absolute inset-0 rounded-[1.6rem] bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.22),transparent_42%)]" />
 
                   <div className="relative text-center leading-none">
-                    <div className="text-lg">👑</div>
-                    <div className="mt-1 font-mono text-sm font-black text-yellow-400">
+                    <div className="text-2xl">💎</div>
+                    <div className="mt-1 font-mono text-base font-black text-yellow-300">
                       B35
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <h1 className="text-2xl md:text-3xl font-black tracking-tight uppercase font-mono bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-yellow-300">
+                      Bloomberg • Jarvis • Tesla • TradingView
+                    </span>
+
+                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                      Produto premium em tempo real
+                    </span>
+                  </div>
+
+                  <h1 className="font-mono text-2xl md:text-4xl font-black uppercase tracking-tight bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
                     B35AL VIP ANALYTICS
                   </h1>
 
-                  <p className="text-sm md:text-base text-yellow-300 mt-1 font-semibold">
-                    Betou Double VIP - Painel Premium do Branco
+                  <p className="mt-1 text-sm md:text-base font-semibold text-yellow-200">
+                    Painel profissional do Branco para Betou Double VIP
                   </p>
 
-                  <p className="text-[11px] text-muted-foreground mt-1 font-mono uppercase tracking-widest">
-                    Semaforo • Cerebro Adaptativo • Lista B35AL • Calculadora •
-                    DNA do Branco Duplo • Painel 300 • Cerebro 10K • Horario de
-                    Brasilia
+                  <p className="mt-2 max-w-5xl text-[11px] md:text-xs font-mono uppercase tracking-[0.18em] leading-relaxed text-zinc-500">
+                    Semáforo • Cérebro Adaptativo • Lista B35AL • Calculadora •
+                    DNA do Branco Duplo • Auditoria • Histórico expandido •
+                    Leitura de pressão em tempo real
                   </p>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-yellow-500/40 bg-yellow-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-yellow-300 shadow-[0_0_18px_rgba(234,179,8,0.18)]">
-                      Premium v5.3
-                    </span>
-
-                    <span className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-green-300">
-                      Betou VIP
-                    </span>
-
-                    <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-blue-300">
-                      Cerebro Adaptativo
-                    </span>
-
-                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-muted-foreground">
-                      Base {fmtNumber(loadedBrainHistoryTotal)}/10K + painel{" "}
-                      {fmtNumber(loadedPanelHistoryTotal)}/300
-                    </span>
-
-                    <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-black font-mono uppercase tracking-widest text-white">
-                      DNA Branco Duplo ate 4 casas
-                    </span>
-                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:min-w-[620px]">
                 <PremiumMiniCard
-                  label="Horario de Brasilia"
+                  label="Horário"
                   value={fmtTime(currentNow)}
                   detail={fmtDate(currentNow)}
                   accent="blue"
                 />
 
                 <PremiumMiniCard
-                  label="Conexao 24h"
+                  label="Conexão"
                   value={
                     status?.connected
-                      ? "CONECTADO"
+                      ? "ONLINE"
                       : status?.connecting
                         ? "CONECTANDO"
-                        : "DESCONECTADO"
+                        : "OFFLINE"
                   }
                   detail={
                     status?.connected
                       ? "monitoramento ativo"
-                      : "aguardando conexao"
+                      : "aguardando conexão"
                   }
                   accent={status?.connected ? "green" : "red"}
                 />
 
                 <PremiumMiniCard
-                  label="Cerebro"
+                  label="Cérebro"
                   value={brainStatusLabel}
                   detail={String(brainScore) + "/100 | " + brainMode}
                   accent={brainAccent as any}
@@ -2853,35 +2887,39 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-t border-white/10 pt-4">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-muted-foreground">
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-                  Fonte: Betou / Double VIP
-                </span>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+              <div className="lg:col-span-8 rounded-[1.5rem] border border-white/10 bg-black/30 p-3">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                    Fonte: Betou / Double VIP
+                  </span>
 
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-                  Fuso: Horario de Brasilia
-                </span>
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
+                    Atualização: {REFETCH_INTERVAL / 1000}s
+                  </span>
 
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1">
-                  Atualizacao: {REFETCH_INTERVAL / 1000}s
-                </span>
+                  <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-yellow-300">
+                    Lista ativa:{" "}
+                    {activeListItem
+                      ? String(
+                          activeListItem.projectedHour ?? currentHour ?? 0,
+                        ).padStart(2, "0") +
+                        ":" +
+                        String(activeListItem.minute).padStart(2, "0")
+                      : "sem faixa ativa"}
+                  </span>
 
-                <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-yellow-300">
-                  Painel: {LIVE_PANEL_DISPLAY_LIMIT} giros
-                </span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-white">
+                    Ausência atual: {String(currentAbsence)} giros
+                  </span>
 
-                <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
-                  Cerebro: {fmtNumber(loadedBrainHistoryTotal)}/
-                  {fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)}
-                </span>
-
-                <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-white">
-                  Pos-branco: ate 4 casas
-                </span>
+                  <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
+                    Quadrante: {String(currentQuadrant)}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="lg:col-span-4 flex flex-wrap items-center justify-start gap-2 rounded-[1.5rem] border border-white/10 bg-black/30 p-3 lg:justify-end">
                 {status?.connected ? (
                   <Button
                     variant="destructive"
@@ -2950,7 +2988,7 @@ export default function Home() {
                           ) : (
                             <Eye className="h-4 w-4 mr-2" />
                           )}
-                          DIAGNOSTICO
+                          DIAGNÓSTICO
                         </Button>
 
                         <Button
@@ -2982,14 +3020,14 @@ export default function Home() {
                           className="w-fit font-mono text-xs"
                         >
                           <Upload className="h-4 w-4 mr-2" /> EXECUTAR
-                          IMPORTACAO
+                          IMPORTAÇÃO
                         </Button>
                       </div>
 
                       {debugStream && (
                         <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
                           <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
-                            Saida de Diagnostico
+                            Saída de Diagnóstico
                             <span
                               className={
                                 debugStream.ok
@@ -3015,101 +3053,183 @@ export default function Home() {
         </header>
 
         <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-12">
-          <Card className="xl:col-span-12 rounded-[2rem] border-yellow-500/25 bg-gradient-to-br from-[#0d0b05] via-[#080808] to-[#030303] shadow-[0_0_55px_rgba(234,179,8,0.10)] overflow-hidden">
-            <CardHeader className="pb-3">
+          <Card className="xl:col-span-12 relative overflow-hidden rounded-[2rem] border-yellow-500/25 bg-[#050505]/95 shadow-[0_0_70px_rgba(234,179,8,0.12)]">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(234,179,8,0.16),transparent_32%),radial-gradient(circle_at_bottom_right,rgba(59,130,246,0.08),transparent_28%)]" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-yellow-400/70 to-transparent" />
+
+            <CardHeader className="relative z-10 pb-3">
               <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div>
-                  <CardTitle className="text-lg font-black text-yellow-100">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-yellow-300">
+                      Calculadora B35AL
+                    </span>
+
+                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                      Ranking em tempo real
+                    </span>
+                  </div>
+
+                  <CardTitle className="text-xl font-black text-yellow-100">
                     🧮 Top Alvos da Calculadora do Branco
                   </CardTitle>
 
                   <p className="mt-1 text-xs text-zinc-400">
-                    Ranking automático dos melhores horários calculados pelo
-                    Cérebro B35AL VIP.
+                    Fila premium dos melhores horários calculados por lista,
+                    puxadores, distância e score.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-xs font-black text-yellow-200">
-                  {calculatorTargetRowsForPanel.length} alvos ativos
+                <div className="flex flex-col items-start gap-2 md:items-end">
+                  <div className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-xs font-black text-yellow-200">
+                    {calculatorTargetRowsForPanel.length} alvos ativos
+                  </div>
+
+                  {calculatorTargetRowsForPanel[0] ? (
+                    <div className="rounded-full border border-green-500/30 bg-green-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-green-300">
+                      Próximo: {calculatorTargetRowsForPanel[0].targetTime} •{" "}
+                      {calculatorTargetRowsForPanel[0].score}%
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </CardHeader>
 
-            <CardContent>
+            <CardContent className="relative z-10">
               {calculatorTargetRowsForPanel.length > 0 ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  {calculatorTargetRowsForPanel.map((target) => (
-                    <div
-                      key={target.key}
-                      className="rounded-2xl border border-yellow-500/15 bg-black/35 p-3 shadow-inner"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="text-[11px] font-black uppercase tracking-wide text-yellow-500/80">
-                            Alvo #{target.rank}
-                          </div>
+                  {calculatorTargetRowsForPanel.map((target) => {
+                    const isMainTarget = target.rank === 1;
+                    const isActiveTarget =
+                      target.statusLabel === "AGORA" ||
+                      target.statusLabel === "ATIVO";
+                    const isWaitingTarget = target.statusLabel === "AGUARDANDO";
 
-                          <div className="mt-1 text-2xl font-black text-white">
-                            {target.targetTime}
-                          </div>
-
-                          <div className="mt-1 text-xs text-zinc-400">
-                            Distância:{" "}
-                            {target.distance === 999
-                              ? "—"
-                              : target.distance <= 0
-                                ? "agora"
-                                : String(target.distance) + " min"}
-                          </div>
-                        </div>
-
-                        <div className="text-right">
-                          <div className="text-2xl font-black text-yellow-200">
-                            {target.score}%
-                          </div>
-
-                          <div className="text-[10px] font-black uppercase text-zinc-500">
-                            {target.forceLabel}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] font-black text-zinc-300">
-                          {target.statusLabel}
-                        </span>
-
-                        {target.inMentorList ? (
-                          <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-1 text-[10px] font-black text-green-300">
-                            LISTA
-                          </span>
+                    return (
+                      <div
+                        key={target.key}
+                        className={
+                          "relative overflow-hidden rounded-2xl border p-3 shadow-inner transition " +
+                          (isMainTarget
+                            ? "border-yellow-400/45 bg-yellow-500/10 shadow-[0_0_35px_rgba(234,179,8,0.14)]"
+                            : isActiveTarget
+                              ? "border-green-500/35 bg-green-500/10"
+                              : isWaitingTarget
+                                ? "border-yellow-500/20 bg-black/35"
+                                : "border-white/10 bg-black/25")
+                        }
+                      >
+                        {isMainTarget ? (
+                          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-yellow-300/80 to-transparent" />
                         ) : null}
 
-                        {target.hasPuller ? (
-                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-[10px] font-black text-blue-300">
-                            PUXADOR
-                          </span>
-                        ) : null}
-                      </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <div
+                                className={
+                                  "flex h-8 w-8 items-center justify-center rounded-full border text-[11px] font-black " +
+                                  (isMainTarget
+                                    ? "border-yellow-400/50 bg-yellow-500/15 text-yellow-200"
+                                    : "border-white/10 bg-white/[0.04] text-zinc-300")
+                                }
+                              >
+                                #{target.rank}
+                              </div>
 
-                      {target.reasons.length > 0 ? (
-                        <div className="mt-3 space-y-1 border-t border-zinc-800 pt-2">
-                          {target.reasons.map((reason, reasonIndex) => (
-                            <div
-                              key={
-                                String(target.key) +
-                                "-reason-" +
-                                String(reasonIndex)
-                              }
-                              className="text-[11px] leading-relaxed text-zinc-400"
-                            >
-                              • {String(reason)}
+                              <div>
+                                <div className="text-[10px] font-black uppercase tracking-wide text-zinc-500">
+                                  {isMainTarget
+                                    ? "Próximo alvo"
+                                    : "Alvo calculado"}
+                                </div>
+
+                                <div className="text-[11px] font-black uppercase tracking-wide text-yellow-500/80">
+                                  {target.statusLabel}
+                                </div>
+                              </div>
                             </div>
-                          ))}
+
+                            <div className="mt-3 font-mono text-3xl font-black text-white">
+                              {target.targetTime}
+                            </div>
+
+                            <div className="mt-1 text-xs text-zinc-400">
+                              Distância:{" "}
+                              {target.distance === 999
+                                ? "—"
+                                : target.distance <= 0
+                                  ? "agora"
+                                  : String(target.distance) + " min"}
+                            </div>
+                          </div>
+
+                          <div className="text-right">
+                            <div
+                              className={
+                                "font-mono text-3xl font-black " +
+                                (target.score >= 80
+                                  ? "text-yellow-200"
+                                  : target.score >= 68
+                                    ? "text-green-300"
+                                    : "text-zinc-300")
+                              }
+                            >
+                              {target.score}%
+                            </div>
+
+                            <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                              {target.forceLabel}
+                            </div>
+                          </div>
                         </div>
-                      ) : null}
-                    </div>
-                  ))}
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span
+                            className={
+                              "rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-wide " +
+                              (isActiveTarget
+                                ? "border-green-500/35 bg-green-500/10 text-green-300"
+                                : isWaitingTarget
+                                  ? "border-yellow-500/30 bg-yellow-500/10 text-yellow-300"
+                                  : "border-blue-500/25 bg-blue-500/10 text-blue-300")
+                            }
+                          >
+                            {target.statusLabel}
+                          </span>
+
+                          {target.inMentorList ? (
+                            <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-1 text-[10px] font-black text-green-300">
+                              LISTA
+                            </span>
+                          ) : null}
+
+                          {target.hasPuller ? (
+                            <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-[10px] font-black text-blue-300">
+                              PUXADOR
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {target.reasons.length > 0 ? (
+                          <div className="mt-3 space-y-1 border-t border-white/10 pt-2">
+                            {target.reasons.map((reason, reasonIndex) => (
+                              <div
+                                key={
+                                  String(target.key) +
+                                  "-reason-" +
+                                  String(reasonIndex)
+                                }
+                                className="text-[11px] leading-relaxed text-zinc-400"
+                              >
+                                • {String(reason)}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-zinc-800 bg-black/30 p-4 text-sm text-zinc-400">
