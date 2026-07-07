@@ -1594,5 +1594,3 @@ router.get("/stats", async (_req, res): Promise<void> => {
 });
 
 export default router;
-
-artifacts / api - serve;
