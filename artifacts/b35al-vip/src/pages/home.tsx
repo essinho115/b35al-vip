@@ -1643,8 +1643,100 @@ export default function Home() {
       (row) => row.distance <= 15 && row.decisionScore >= 55,
     ) ?? null;
 
-  const strongCalculatorTargets = calculatorDecisionRows.filter(
-    (row) => row.decisionScore >= 68,
+  const strongCalculatorTargets = calculatorDecisionRows
+    .filter((row) => row.decisionScore >= 68)
+    .slice(0, 8);
+
+  const topCalculatorTargets = calculatorDecisionRows.slice(0, 8);
+
+  const activeCalculatorTargets = calculatorDecisionRows
+    .filter((row) => row.distance >= 0 && row.distance <= 15)
+    .slice(0, 8);
+
+  const visibleCalculatorTargets =
+    strongCalculatorTargets.length > 0
+      ? strongCalculatorTargets
+      : activeCalculatorTargets.length > 0
+        ? activeCalculatorTargets
+        : topCalculatorTargets;
+
+  const calculatorTargetRowsForPanel = visibleCalculatorTargets.map(
+    (row: any, index: number) => {
+      const rawTargetMinute =
+        row.targetMinute ??
+        row.minute ??
+        row.projectedMinute ??
+        row.target ??
+        null;
+
+      const targetMinute = toNumber(rawTargetMinute, -1);
+
+      const targetHour = toNumber(
+        row.targetHour ?? row.projectedHour ?? currentHour,
+        currentHour ?? 0,
+      );
+
+      const score = toNumber(row.decisionScore, 0);
+      const distance = toNumber(row.distance, 999);
+
+      const targetTime =
+        targetMinute >= 0
+          ? String(targetHour).padStart(2, "0") +
+            ":" +
+            String(targetMinute).padStart(2, "0")
+          : "—";
+
+      const statusLabel =
+        distance < 0
+          ? "VENCIDO"
+          : distance === 0
+            ? "AGORA"
+            : distance <= 2
+              ? "ATIVO"
+              : distance <= 15
+                ? "AGUARDANDO"
+                : "FUTURO";
+
+      const forceLabel =
+        score >= 80
+          ? "MUITO FORTE"
+          : score >= 68
+            ? "FORTE"
+            : score >= 55
+              ? "OBSERVA"
+              : "FRACO";
+
+      const baseReasons = [
+        row.reason,
+        row.label,
+        row.base,
+        row.pattern,
+        row.description,
+        row.inMentorList ? "Está na lista/manual do mentor" : null,
+        row.hasPuller ? "Tem puxador/confluência" : null,
+      ].filter(Boolean);
+
+      return {
+        key:
+          "calculator-target-" +
+          String(index) +
+          "-" +
+          String(targetTime) +
+          "-" +
+          String(score),
+        rank: index + 1,
+        targetTime,
+        targetMinute,
+        targetHour,
+        score,
+        distance,
+        statusLabel,
+        forceLabel,
+        inMentorList: Boolean(row.inMentorList),
+        hasPuller: Boolean(row.hasPuller),
+        reasons: baseReasons.slice(0, 3),
+      };
+    },
   );
 
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
@@ -2921,6 +3013,114 @@ export default function Home() {
             </div>
           </div>
         </header>
+
+        <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <Card className="xl:col-span-12 rounded-[2rem] border-yellow-500/25 bg-gradient-to-br from-[#0d0b05] via-[#080808] to-[#030303] shadow-[0_0_55px_rgba(234,179,8,0.10)] overflow-hidden">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <CardTitle className="text-lg font-black text-yellow-100">
+                    🧮 Top Alvos da Calculadora do Branco
+                  </CardTitle>
+
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Ranking automático dos melhores horários calculados pelo
+                    Cérebro B35AL VIP.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-xs font-black text-yellow-200">
+                  {calculatorTargetRowsForPanel.length} alvos ativos
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              {calculatorTargetRowsForPanel.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  {calculatorTargetRowsForPanel.map((target) => (
+                    <div
+                      key={target.key}
+                      className="rounded-2xl border border-yellow-500/15 bg-black/35 p-3 shadow-inner"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[11px] font-black uppercase tracking-wide text-yellow-500/80">
+                            Alvo #{target.rank}
+                          </div>
+
+                          <div className="mt-1 text-2xl font-black text-white">
+                            {target.targetTime}
+                          </div>
+
+                          <div className="mt-1 text-xs text-zinc-400">
+                            Distância:{" "}
+                            {target.distance === 999
+                              ? "—"
+                              : target.distance <= 0
+                                ? "agora"
+                                : String(target.distance) + " min"}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-2xl font-black text-yellow-200">
+                            {target.score}%
+                          </div>
+
+                          <div className="text-[10px] font-black uppercase text-zinc-500">
+                            {target.forceLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] font-black text-zinc-300">
+                          {target.statusLabel}
+                        </span>
+
+                        {target.inMentorList ? (
+                          <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-1 text-[10px] font-black text-green-300">
+                            LISTA
+                          </span>
+                        ) : null}
+
+                        {target.hasPuller ? (
+                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-[10px] font-black text-blue-300">
+                            PUXADOR
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {target.reasons.length > 0 ? (
+                        <div className="mt-3 space-y-1 border-t border-zinc-800 pt-2">
+                          {target.reasons.map((reason, reasonIndex) => (
+                            <div
+                              key={
+                                String(target.key) +
+                                "-reason-" +
+                                String(reasonIndex)
+                              }
+                              className="text-[11px] leading-relaxed text-zinc-400"
+                            >
+                              • {String(reason)}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-zinc-800 bg-black/30 p-4 text-sm text-zinc-400">
+                  Nenhum alvo forte no momento. O Cérebro do Branco segue
+                  monitorando ausência, puxadores, brancos recentes, quadrantes
+                  e horários da lista.
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
         <Card className="mb-5 overflow-hidden rounded-[2rem] border border-yellow-500/30 bg-gradient-to-br from-[#12100a] via-[#070707] to-[#030303] shadow-[0_0_65px_rgba(234,179,8,0.14)]">
           <CardContent className="p-4 md:p-5">
