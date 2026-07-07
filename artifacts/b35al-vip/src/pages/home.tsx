@@ -187,10 +187,16 @@ function parseSpinTimeToDate(spin: any): Date | null {
 }
 
 function isWhiteSpin(spin: any): boolean {
-  const color = String(spin?.color ?? spin?.cor ?? spin?.resultColor ?? "").toLowerCase();
-  const number = Number(spin?.number ?? spin?.roll ?? spin?.result ?? spin?.value);
+  const color = String(
+    spin?.color ?? spin?.cor ?? spin?.resultColor ?? "",
+  ).toLowerCase();
+  const number = Number(
+    spin?.number ?? spin?.roll ?? spin?.result ?? spin?.value,
+  );
 
-  return number === 0 || color === "white" || color === "branco" || color === "0";
+  return (
+    number === 0 || color === "white" || color === "branco" || color === "0"
+  );
 }
 
 function formatHourKey(date: Date): string {
@@ -247,42 +253,51 @@ function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
     grouped.set(hour, list);
   }
 
-  const rows: WhiteHourlyBrainRow[] = Array.from({ length: 24 }).map((_, index) => {
-    const hour = String(index).padStart(2, "0") + "h";
-    const dates = (grouped.get(hour) ?? []).sort((a, b) => a.getTime() - b.getTime());
+  const rows: WhiteHourlyBrainRow[] = Array.from({ length: 24 }).map(
+    (_, index) => {
+      const hour = String(index).padStart(2, "0") + "h";
+      const dates = (grouped.get(hour) ?? []).sort(
+        (a, b) => a.getTime() - b.getTime(),
+      );
 
-    const gaps = dates
-      .slice(1)
-      .map((date, idx) => minutesBetween(dates[idx], date))
-      .filter((gap) => Number.isFinite(gap));
+      const gaps = dates
+        .slice(1)
+        .map((date, idx) => minutesBetween(dates[idx], date))
+        .filter((gap) => Number.isFinite(gap));
 
-    const totalWhites = dates.length;
+      const totalWhites = dates.length;
 
-    const averageGapMinutes =
-      gaps.length > 0 ? Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length) : null;
+      const averageGapMinutes =
+        gaps.length > 0
+          ? Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)
+          : null;
 
-    const minGapMinutes = gaps.length > 0 ? Math.min(...gaps) : null;
-    const maxGapMinutes = gaps.length > 0 ? Math.max(...gaps) : null;
+      const minGapMinutes = gaps.length > 0 ? Math.min(...gaps) : null;
+      const maxGapMinutes = gaps.length > 0 ? Math.max(...gaps) : null;
 
-    const whiteMinutes = dates.map(formatMinuteKey);
+      const whiteMinutes = dates.map(formatMinuteKey);
 
-    let status: WhiteHourlyBrainRow["status"] = "sem-dados";
+      let status: WhiteHourlyBrainRow["status"] = "sem-dados";
 
-    if (totalWhites >= 4) status = "quente";
-    else if (totalWhites >= 2) status = "normal";
-    else if (totalWhites === 1) status = "fria";
+      if (totalWhites >= 4) status = "quente";
+      else if (totalWhites >= 2) status = "normal";
+      else if (totalWhites === 1) status = "fria";
 
-    return {
-      hour,
-      totalWhites,
-      whiteMinutes,
-      lastWhiteAt: dates.length > 0 ? dates[dates.length - 1].toLocaleTimeString("pt-BR") : null,
-      averageGapMinutes,
-      minGapMinutes,
-      maxGapMinutes,
-      status,
-    };
-  });
+      return {
+        hour,
+        totalWhites,
+        whiteMinutes,
+        lastWhiteAt:
+          dates.length > 0
+            ? dates[dates.length - 1].toLocaleTimeString("pt-BR")
+            : null,
+        averageGapMinutes,
+        minGapMinutes,
+        maxGapMinutes,
+        status,
+      };
+    },
+  );
 
   const rowsWithWhite = rows.filter((row) => row.totalWhites > 0);
 
@@ -305,11 +320,267 @@ function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
   return {
     totalWhites,
     totalHours,
-    averageWhitesPerHour: totalHours > 0 ? Number((totalWhites / totalHours).toFixed(2)) : 0,
+    averageWhitesPerHour:
+      totalHours > 0 ? Number((totalWhites / totalHours).toFixed(2)) : 0,
     hottestHour,
     coldestHour,
     currentHour,
     rows,
+  };
+}
+
+const WHITE_HOURLY_ARCHIVE_STORAGE_KEY = "b35al-vip:white-hourly-archive:v1";
+const WHITE_HOURLY_ARCHIVE_MAX_DAYS = 30;
+
+type WhiteHourlyArchiveHour = {
+  hour: string;
+  totalSpins: number;
+  totalWhites: number;
+  whiteMinutes: string[];
+  whitePercent: number;
+  averageGapMinutes: number | null;
+  minGapMinutes: number | null;
+  maxGapMinutes: number | null;
+};
+
+type WhiteHourlyArchiveDay = {
+  dateKey: string;
+  label: string;
+  totalSpins: number;
+  totalWhites: number;
+  whitePercent: number;
+  hours: WhiteHourlyArchiveHour[];
+  updatedAt: string;
+};
+
+type WhiteHourlyHistoricalComparison = {
+  currentHour: string;
+  previousDaysCount: number;
+  previousDaysWithHourData: number;
+  previousAverageWhites: number;
+  previousMaxWhites: number;
+  previousMinWhites: number;
+  currentWhites: number;
+  status: "atrasada" | "aquecida" | "normal" | "sem-base";
+  message: string;
+};
+
+function formatArchiveDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function formatArchiveDateLabel(date: Date): string {
+  return date.toLocaleDateString("pt-BR");
+}
+
+function calculateWhiteGapStats(dates: Date[]) {
+  const sorted = [...dates].sort((a, b) => a.getTime() - b.getTime());
+
+  const gaps = sorted
+    .slice(1)
+    .map((date, index) => minutesBetween(sorted[index], date))
+    .filter((gap) => Number.isFinite(gap));
+
+  return {
+    averageGapMinutes:
+      gaps.length > 0
+        ? Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)
+        : null,
+    minGapMinutes: gaps.length > 0 ? Math.min(...gaps) : null,
+    maxGapMinutes: gaps.length > 0 ? Math.max(...gaps) : null,
+  };
+}
+
+function buildWhiteHourlyArchiveDays(history: any[]): WhiteHourlyArchiveDay[] {
+  const groupedByDay = new Map<string, Array<{ spin: any; date: Date }>>();
+
+  for (const spin of history) {
+    const date = parseSpinTimeToDate(spin);
+    if (!date) continue;
+
+    const dateKey = formatArchiveDateKey(date);
+    const list = groupedByDay.get(dateKey) ?? [];
+
+    list.push({ spin, date });
+    groupedByDay.set(dateKey, list);
+  }
+
+  return Array.from(groupedByDay.entries())
+    .map(([dateKey, items]) => {
+      const sampleDate = items[0]?.date ?? new Date();
+
+      const hours: WhiteHourlyArchiveHour[] = Array.from({ length: 24 }).map(
+        (_, hourIndex) => {
+          const hour = String(hourIndex).padStart(2, "0") + "h";
+
+          const hourItems = items.filter(
+            (item) => item.date.getHours() === hourIndex,
+          );
+
+          const whiteItems = hourItems.filter((item) => isWhiteSpin(item.spin));
+          const whiteDates = whiteItems.map((item) => item.date);
+          const gapStats = calculateWhiteGapStats(whiteDates);
+
+          const totalSpins = hourItems.length;
+          const totalWhites = whiteItems.length;
+
+          return {
+            hour,
+            totalSpins,
+            totalWhites,
+            whiteMinutes: whiteDates
+              .sort((a, b) => a.getTime() - b.getTime())
+              .map(formatMinuteKey),
+            whitePercent:
+              totalSpins > 0
+                ? Number(((totalWhites / totalSpins) * 100).toFixed(2))
+                : 0,
+            averageGapMinutes: gapStats.averageGapMinutes,
+            minGapMinutes: gapStats.minGapMinutes,
+            maxGapMinutes: gapStats.maxGapMinutes,
+          };
+        },
+      );
+
+      const totalSpins = items.length;
+      const totalWhites = items.filter((item) => isWhiteSpin(item.spin)).length;
+
+      return {
+        dateKey,
+        label: formatArchiveDateLabel(sampleDate),
+        totalSpins,
+        totalWhites,
+        whitePercent:
+          totalSpins > 0
+            ? Number(((totalWhites / totalSpins) * 100).toFixed(2))
+            : 0,
+        hours,
+        updatedAt: new Date().toISOString(),
+      };
+    })
+    .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+}
+
+function readWhiteHourlyArchiveFromStorage(): WhiteHourlyArchiveDay[] {
+  if (typeof window === "undefined") return [];
+
+  try {
+    const raw = window.localStorage.getItem(WHITE_HOURLY_ARCHIVE_STORAGE_KEY);
+    if (!raw) return [];
+
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeWhiteHourlyArchiveToStorage(days: WhiteHourlyArchiveDay[]) {
+  if (typeof window === "undefined") return;
+
+  try {
+    window.localStorage.setItem(
+      WHITE_HOURLY_ARCHIVE_STORAGE_KEY,
+      JSON.stringify(days),
+    );
+  } catch {
+    // Evita quebrar o painel caso o navegador bloqueie localStorage.
+  }
+}
+
+function mergeWhiteHourlyArchiveDays(
+  previous: WhiteHourlyArchiveDay[],
+  incoming: WhiteHourlyArchiveDay[],
+): WhiteHourlyArchiveDay[] {
+  const map = new Map<string, WhiteHourlyArchiveDay>();
+
+  for (const day of previous) {
+    map.set(day.dateKey, day);
+  }
+
+  for (const day of incoming) {
+    const existing = map.get(day.dateKey);
+
+    if (!existing || day.totalSpins >= existing.totalSpins) {
+      map.set(day.dateKey, day);
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+    .slice(0, WHITE_HOURLY_ARCHIVE_MAX_DAYS);
+}
+
+function buildWhiteHourlyHistoricalComparison(
+  archiveDays: WhiteHourlyArchiveDay[],
+  currentHourRow: WhiteHourlyBrainRow | null,
+): WhiteHourlyHistoricalComparison {
+  const currentHour = currentHourRow?.hour ?? formatHourKey(new Date());
+  const todayKey = formatArchiveDateKey(new Date());
+
+  const previousDays = archiveDays.filter((day) => day.dateKey !== todayKey);
+
+  const previousHourRows = previousDays
+    .map((day) => day.hours.find((hour) => hour.hour === currentHour) ?? null)
+    .filter(Boolean) as WhiteHourlyArchiveHour[];
+
+  const rowsWithData = previousHourRows.filter((row) => row.totalSpins > 0);
+
+  if (rowsWithData.length === 0) {
+    return {
+      currentHour,
+      previousDaysCount: previousDays.length,
+      previousDaysWithHourData: 0,
+      previousAverageWhites: 0,
+      previousMaxWhites: 0,
+      previousMinWhites: 0,
+      currentWhites: currentHourRow?.totalWhites ?? 0,
+      status: "sem-base",
+      message:
+        "Ainda não existe base anterior suficiente para comparar esta hora.",
+    };
+  }
+
+  const whites = rowsWithData.map((row) => row.totalWhites);
+  const previousAverageWhites = Number(
+    (whites.reduce((sum, value) => sum + value, 0) / whites.length).toFixed(2),
+  );
+
+  const previousMaxWhites = Math.max(...whites);
+  const previousMinWhites = Math.min(...whites);
+  const currentWhites = currentHourRow?.totalWhites ?? 0;
+
+  let status: WhiteHourlyHistoricalComparison["status"] = "normal";
+  let message = "Hora atual está dentro do comportamento médio anterior.";
+
+  if (currentWhites === 0 && previousAverageWhites >= 1.5) {
+    status = "atrasada";
+    message =
+      "Hora atual ainda sem branco, mas os dias anteriores tinham média relevante. Pressão horária aumentando.";
+  } else if (currentWhites < previousAverageWhites - 1) {
+    status = "atrasada";
+    message =
+      "Hora atual abaixo da média histórica abreviada. Observar retorno do branco.";
+  } else if (currentWhites > previousAverageWhites + 1) {
+    status = "aquecida";
+    message =
+      "Hora atual acima da média histórica. Possível retenção/aquecimento de branco.";
+  }
+
+  return {
+    currentHour,
+    previousDaysCount: previousDays.length,
+    previousDaysWithHourData: rowsWithData.length,
+    previousAverageWhites,
+    previousMaxWhites,
+    previousMinWhites,
+    currentWhites,
+    status,
+    message,
   };
 }
 
@@ -1184,6 +1455,41 @@ export default function Home() {
     return whiteHourlyBrain.rows;
   }, [whiteHourlyBrain]);
 
+  const [whiteHourlyArchiveDays, setWhiteHourlyArchiveDays] = useState<
+    WhiteHourlyArchiveDay[]
+  >([]);
+
+  const currentArchiveDays = useMemo(() => {
+    return buildWhiteHourlyArchiveDays(historyRows);
+  }, [historyRows]);
+
+  useEffect(() => {
+    const storedDays = readWhiteHourlyArchiveFromStorage();
+    setWhiteHourlyArchiveDays(storedDays);
+  }, []);
+
+  useEffect(() => {
+    if (currentArchiveDays.length === 0) return;
+
+    setWhiteHourlyArchiveDays((previous) => {
+      const merged = mergeWhiteHourlyArchiveDays(previous, currentArchiveDays);
+
+      if (JSON.stringify(merged) === JSON.stringify(previous)) {
+        return previous;
+      }
+
+      writeWhiteHourlyArchiveToStorage(merged);
+      return merged;
+    });
+  }, [currentArchiveDays]);
+
+  const whiteHourlyHistoricalComparison = useMemo(() => {
+    return buildWhiteHourlyHistoricalComparison(
+      whiteHourlyArchiveDays,
+      whiteHourlyBrain.currentHour,
+    );
+  }, [whiteHourlyArchiveDays, whiteHourlyBrain.currentHour]);
+
   useEffect(() => {
     console.log("[B35 FRONT 3000]", {
       painel300: loadedPanelHistoryTotal,
@@ -1205,7 +1511,7 @@ export default function Home() {
     historyRows.length,
     historyUsingFallback,
   ]);
-  
+
   const universalPullers = [8, 11, 2, 3];
 
   const browserNowMs = Date.now();
@@ -5130,6 +5436,105 @@ export default function Home() {
               </div>
             </div>
 
+            <div className="rounded-3xl border border-blue-500/20 bg-blue-500/[0.06] p-4">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Comparativo com dias anteriores
+                  </p>
+                  <p className="text-xs text-zinc-500">
+                    Usa a base abreviada salva para confrontar a hora atual com
+                    o histórico anterior.
+                  </p>
+                </div>
+
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-blue-500/25 bg-blue-500/10 text-blue-200"
+                >
+                  {fmtNumber(whiteHourlyArchiveDays.length)} dias salvos
+                </Badge>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-5">
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Hora comparada
+                  </p>
+                  <p className="mt-2 text-xl font-black text-white">
+                    {whiteHourlyHistoricalComparison.currentHour}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Hoje
+                  </p>
+                  <p className="mt-2 text-xl font-black text-white">
+                    {fmtNumber(whiteHourlyHistoricalComparison.currentWhites)}
+                  </p>
+                  <p className="text-xs text-zinc-500">brancos nesta hora</p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Média anterior
+                  </p>
+                  <p className="mt-2 text-xl font-black text-white">
+                    {whiteHourlyHistoricalComparison.previousAverageWhites.toFixed(
+                      2,
+                    )}
+                  </p>
+                  <p className="text-xs text-zinc-500">brancos por hora</p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Máx / Mín
+                  </p>
+                  <p className="mt-2 text-xl font-black text-white">
+                    {fmtNumber(
+                      whiteHourlyHistoricalComparison.previousMaxWhites,
+                    )}
+                    {" / "}
+                    {fmtNumber(
+                      whiteHourlyHistoricalComparison.previousMinWhites,
+                    )}
+                  </p>
+                  <p className="text-xs text-zinc-500">dias anteriores</p>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Status
+                  </p>
+                  <p className="mt-2 text-xl font-black text-white">
+                    {whiteHourlyHistoricalComparison.status === "atrasada"
+                      ? "Atrasada"
+                      : whiteHourlyHistoricalComparison.status === "aquecida"
+                        ? "Aquecida"
+                        : whiteHourlyHistoricalComparison.status === "normal"
+                          ? "Normal"
+                          : "Sem base"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
+                <p className="text-xs font-semibold text-zinc-300">
+                  {whiteHourlyHistoricalComparison.message}
+                </p>
+
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  Base usada:{" "}
+                  {fmtNumber(
+                    whiteHourlyHistoricalComparison.previousDaysWithHourData,
+                  )}{" "}
+                  dias com dados nessa hora.
+                </p>
+              </div>
+            </div>
+
             <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -5137,7 +5542,8 @@ export default function Home() {
                     Lista de brancos por horário
                   </p>
                   <p className="text-xs text-zinc-500">
-                    Mostra de 00h até 23h quantos brancos saíram e em quais minutos.
+                    Mostra de 00h até 23h quantos brancos saíram e em quais
+                    minutos.
                   </p>
                 </div>
 
@@ -5157,7 +5563,9 @@ export default function Home() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-base font-bold text-white">{row.hour}</p>
+                        <p className="text-base font-bold text-white">
+                          {row.hour}
+                        </p>
 
                         <p className="text-xs text-zinc-500">
                           {row.totalWhites === 0
@@ -5205,7 +5613,9 @@ export default function Home() {
                           Menor
                         </p>
                         <p className="text-xs font-semibold text-white">
-                          {row.minGapMinutes !== null ? `${row.minGapMinutes}m` : "--"}
+                          {row.minGapMinutes !== null
+                            ? `${row.minGapMinutes}m`
+                            : "--"}
                         </p>
                       </div>
 
@@ -5214,7 +5624,9 @@ export default function Home() {
                           Maior
                         </p>
                         <p className="text-xs font-semibold text-white">
-                          {row.maxGapMinutes !== null ? `${row.maxGapMinutes}m` : "--"}
+                          {row.maxGapMinutes !== null
+                            ? `${row.maxGapMinutes}m`
+                            : "--"}
                         </p>
                       </div>
                     </div>
@@ -5241,7 +5653,7 @@ export default function Home() {
             </div>
           </CardContent>
         </Card>
-        
+
         <div className="flex items-center gap-1 mb-6 border-b border-yellow-500/20 rounded-2xl bg-white/[0.025] px-2 pt-2 overflow-x-auto">
           <button
             onClick={() => setTab("panel")}
