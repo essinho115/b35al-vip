@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import {
+import React, { useEffect, useMemo, useState } from "react";
   useGetVipStatus,
   useGetVipStats,
   useListVipSpins,
@@ -135,6 +134,157 @@ function fmtDateTime(iso?: string | null) {
 
 function fmtNumber(value?: number | null) {
   return (value ?? 0).toLocaleString("pt-BR");
+}
+type WhiteHourlyBrainRow = {
+  hour: string;
+  totalWhites: number;
+  whiteMinutes: string[];
+  lastWhiteAt: string | null;
+  averageGapMinutes: number | null;
+  minGapMinutes: number | null;
+  maxGapMinutes: number | null;
+  status: "quente" | "normal" | "fria" | "sem-dados";
+};
+
+type WhiteHourlyBrainSummary = {
+  totalWhites: number;
+  totalHours: number;
+  averageWhitesPerHour: number;
+  hottestHour: WhiteHourlyBrainRow | null;
+  coldestHour: WhiteHourlyBrainRow | null;
+  currentHour: WhiteHourlyBrainRow | null;
+  rows: WhiteHourlyBrainRow[];
+};
+
+function parseSpinTimeToDate(spin: any): Date | null {
+  const raw =
+    spin?.createdAt ??
+    spin?.created_at ??
+    spin?.time ??
+    spin?.timestamp ??
+    spin?.date ??
+    spin?.created ??
+    null;
+
+  if (!raw) return null;
+
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+
+  if (typeof raw === "string") {
+    const match = raw.match(/(\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (match) {
+      const now = new Date();
+      const d = new Date(now);
+      d.setHours(Number(match[1]), Number(match[2]), Number(match[3] ?? 0), 0);
+      return d;
+    }
+  }
+
+  return null;
+}
+
+function isWhiteSpin(spin: any): boolean {
+  const color = String(spin?.color ?? spin?.cor ?? spin?.resultColor ?? "").toLowerCase();
+  const number = Number(spin?.number ?? spin?.roll ?? spin?.result ?? spin?.value);
+
+  return number === 0 || color === "white" || color === "branco" || color === "0";
+}
+
+function formatHourKey(date: Date): string {
+  return String(date.getHours()).padStart(2, "0") + "h";
+}
+
+function formatMinuteKey(date: Date): string {
+  return String(date.getMinutes()).padStart(2, "0");
+}
+
+function minutesBetween(a: Date, b: Date): number {
+  return Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
+}
+
+function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
+  const whites = history
+    .filter(isWhiteSpin)
+    .map((spin) => {
+      const date = parseSpinTimeToDate(spin);
+      return date ? { spin, date } : null;
+    })
+    .filter(Boolean) as Array<{ spin: any; date: Date }>;
+
+  const grouped = new Map<string, Date[]>();
+
+  for (const item of whites) {
+    const hour = formatHourKey(item.date);
+    const list = grouped.get(hour) ?? [];
+    list.push(item.date);
+    grouped.set(hour, list);
+  }
+
+  const rows: WhiteHourlyBrainRow[] = Array.from({ length: 24 }).map((_, index) => {
+    const hour = String(index).padStart(2, "0") + "h";
+    const dates = (grouped.get(hour) ?? []).sort((a, b) => a.getTime() - b.getTime());
+
+    const gaps = dates
+      .slice(1)
+      .map((date, idx) => minutesBetween(dates[idx], date))
+      .filter((gap) => Number.isFinite(gap));
+
+    const totalWhites = dates.length;
+
+    const averageGapMinutes =
+      gaps.length > 0 ? Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length) : null;
+
+    const minGapMinutes = gaps.length > 0 ? Math.min(...gaps) : null;
+    const maxGapMinutes = gaps.length > 0 ? Math.max(...gaps) : null;
+
+    const whiteMinutes = dates.map(formatMinuteKey);
+
+    let status: WhiteHourlyBrainRow["status"] = "sem-dados";
+
+    if (totalWhites >= 4) status = "quente";
+    else if (totalWhites >= 2) status = "normal";
+    else if (totalWhites === 1) status = "fria";
+
+    return {
+      hour,
+      totalWhites,
+      whiteMinutes,
+      lastWhiteAt: dates.length > 0 ? dates[dates.length - 1].toLocaleTimeString("pt-BR") : null,
+      averageGapMinutes,
+      minGapMinutes,
+      maxGapMinutes,
+      status,
+    };
+  });
+
+  const rowsWithWhite = rows.filter((row) => row.totalWhites > 0);
+
+  const hottestHour =
+    rowsWithWhite.length > 0
+      ? [...rowsWithWhite].sort((a, b) => b.totalWhites - a.totalWhites)[0]
+      : null;
+
+  const coldestHour =
+    rowsWithWhite.length > 0
+      ? [...rowsWithWhite].sort((a, b) => a.totalWhites - b.totalWhites)[0]
+      : null;
+
+  const nowHour = formatHourKey(new Date());
+  const currentHour = rows.find((row) => row.hour === nowHour) ?? null;
+
+  const totalWhites = whites.length;
+  const totalHours = rowsWithWhite.length;
+
+  return {
+    totalWhites,
+    totalHours,
+    averageWhitesPerHour: totalHours > 0 ? Number((totalWhites / totalHours).toFixed(2)) : 0,
+    hottestHour,
+    coldestHour,
+    currentHour,
+    rows,
+  };
 }
 
 function fmtPercent(value?: number | null, digits = 2) {
@@ -1000,6 +1150,14 @@ export default function Home() {
       ? (displayedHistoryWhiteCount / displayedHistoryTotal) * 100
       : 0;
 
+  const whiteHourlyBrain = useMemo(() => {
+    return buildWhiteHourlyBrain(historyRows);
+  }, [historyRows]);
+
+  const whiteHourlyFullRows = useMemo(() => {
+    return whiteHourlyBrain.rows;
+  }, [whiteHourlyBrain]);
+
   useEffect(() => {
     console.log("[B35 FRONT 3000]", {
       painel300: loadedPanelHistoryTotal,
@@ -1021,7 +1179,7 @@ export default function Home() {
     historyRows.length,
     historyUsingFallback,
   ]);
-
+  
   const universalPullers = [8, 11, 2, 3];
 
   const browserNowMs = Date.now();
@@ -4882,6 +5040,182 @@ export default function Home() {
           </CardContent>
         </Card>
 
+        <Card className="rounded-3xl border-white/10 bg-[#080808]/90 shadow-sm">
+          <CardHeader>
+            <SectionTitle
+              icon={Brain}
+              title="Consciência Horária do Branco"
+              subtitle="Lista completa de quantos brancos saíram por horário, minutos de saída e espaçamento."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Brancos na base
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {fmtNumber(whiteHourlyBrain.totalWhites)}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Base cerebral: {fmtNumber(LIVE_BRAIN_HISTORY_LIMIT)} giros
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Média por hora
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {whiteHourlyBrain.averageWhitesPerHour.toFixed(2)}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Considerando horas com branco
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Hora mais quente
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {whiteHourlyBrain.hottestHour?.hour ?? "--"}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {whiteHourlyBrain.hottestHour
+                    ? `${whiteHourlyBrain.hottestHour.totalWhites} brancos`
+                    : "Sem dados suficientes"}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Hora atual
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {whiteHourlyBrain.currentHour?.hour ?? "--"}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {whiteHourlyBrain.currentHour
+                    ? `${whiteHourlyBrain.currentHour.totalWhites} brancos nesta hora`
+                    : "Sem leitura atual"}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-4">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Lista de brancos por horário
+                  </p>
+                  <p className="text-xs text-zinc-500">
+                    Mostra de 00h até 23h quantos brancos saíram e em quais minutos.
+                  </p>
+                </div>
+
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-white/15 bg-white/[0.04]"
+                >
+                  24 horários
+                </Badge>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {whiteHourlyFullRows.map((row) => (
+                  <div
+                    key={row.hour}
+                    className="rounded-2xl border border-white/10 bg-black/30 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-base font-bold text-white">{row.hour}</p>
+
+                        <p className="text-xs text-zinc-500">
+                          {row.totalWhites === 0
+                            ? "Nenhum branco encontrado nesse horário"
+                            : `${row.totalWhites} branco${
+                                row.totalWhites === 1 ? "" : "s"
+                              } encontrado${row.totalWhites === 1 ? "" : "s"}`}
+                        </p>
+                      </div>
+
+                      <Badge
+                        variant="outline"
+                        className="rounded-full border-white/15 bg-white/[0.04]"
+                      >
+                        {row.totalWhites}
+                      </Badge>
+                    </div>
+
+                    <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
+                        Minutos dos brancos
+                      </p>
+
+                      <p className="mt-1 text-sm font-semibold text-white">
+                        {row.whiteMinutes.length > 0
+                          ? row.whiteMinutes.join(", ")
+                          : "--"}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                          Médio
+                        </p>
+                        <p className="text-xs font-semibold text-white">
+                          {row.averageGapMinutes !== null
+                            ? `${row.averageGapMinutes}m`
+                            : "--"}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                          Menor
+                        </p>
+                        <p className="text-xs font-semibold text-white">
+                          {row.minGapMinutes !== null ? `${row.minGapMinutes}m` : "--"}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
+                        <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                          Maior
+                        </p>
+                        <p className="text-xs font-semibold text-white">
+                          {row.maxGapMinutes !== null ? `${row.maxGapMinutes}m` : "--"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <p className="text-xs text-zinc-500">Status horário</p>
+
+                      <Badge
+                        variant="outline"
+                        className="rounded-full border-white/15 bg-white/[0.04]"
+                      >
+                        {row.status === "quente"
+                          ? "Quente"
+                          : row.status === "normal"
+                            ? "Normal"
+                            : row.status === "fria"
+                              ? "Fria"
+                              : "Sem dados"}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        
         <div className="flex items-center gap-1 mb-6 border-b border-yellow-500/20 rounded-2xl bg-white/[0.025] px-2 pt-2 overflow-x-auto">
           <button
             onClick={() => setTab("panel")}
