@@ -32,10 +32,10 @@ const router: IRouter = Router();
 const GREEN_SCORE_LIMIT = 75;
 const GREEN_VALIDATION_HOUSES = 3;
 
-const HISTORY_RESPONSE_LIMIT = 10000;
+const HISTORY_RESPONSE_LIMIT = 3000;
 const DEFAULT_SPINS_LIMIT = 60;
 
-const GREEN_AUDIT_BASE_LIMIT = 10000;
+const GREEN_AUDIT_BASE_LIMIT = 3000;
 const GREEN_AUDIT_OUTPUT_LIMIT = 30;
 const LIVE_PULLERS_WINDOW = 180;
 
@@ -46,7 +46,7 @@ const LIVE_PULLERS_WINDOW = 180;
  * Agora o painel visual pode continuar em 300,
  * mas o cerebro, auditoria, DNA e diagnostico trabalham com ate 10K.
  */
-const BRAIN_CONTEXT_LIMIT = 10000;
+const BRAIN_CONTEXT_LIMIT = 3000;
 const LIVE_BRAIN_WINDOW = 300;
 
 const TZ = "America/Sao_Paulo";
