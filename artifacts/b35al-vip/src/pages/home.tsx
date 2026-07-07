@@ -1787,6 +1787,56 @@ export default function Home() {
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
+  const currentGreenValidation = {
+    active: Boolean(activeGreenSignal?.active),
+    score: toNumber(activeGreenSignal?.score, panelScore),
+    startedAt: activeGreenSignal?.startedAt
+      ? fmtDateTime(activeGreenSignal.startedAt)
+      : fmtDateTime(currentNow),
+    window: "ate " + String(GREEN_VALIDATION_HOUSES) + " casas",
+    currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
+    housesLeft: toNumber(
+      activeGreenSignal?.housesLeft,
+      GREEN_VALIDATION_HOUSES,
+    ),
+    status: activeGreenSignal?.status ?? "sem verde ativo no momento",
+    reasons: [
+      activeGreenSignal?.reason ?? getSemaphoreLabel(panelScore),
+      "Casa atual: " +
+        String(toNumber(activeGreenSignal?.currentHouse, 0)) +
+        " de " +
+        String(GREEN_VALIDATION_HOUSES),
+      "Faltam: " +
+        String(
+          toNumber(activeGreenSignal?.housesLeft, GREEN_VALIDATION_HOUSES),
+        ) +
+        " casas",
+      "Ausencia: " + String(currentAbsence) + " giros",
+      "Quadrante: " + String(activeGreenSignal?.quadrant ?? currentQuadrant),
+      "Cerebro: " + brainStatusLabel,
+      "Modo: " + brainMode,
+      "Mercado: " + brainMarketMode,
+      "Lista ativa: " +
+        (activeListItem
+          ? String(activeListItem.projectedHour ?? currentHour ?? 0).padStart(
+              2,
+              "0",
+            ) +
+            ":" +
+            String(activeListItem.minute).padStart(2, "0")
+          : "sem faixa ativa"),
+      "Puxadores pre-branco 3h: " +
+        (relevantPullers.length > 0
+          ? relevantPullers
+              .map(
+                (item) =>
+                  String(item.number) + " (" + String(item.count) + "x)",
+              )
+              .join(", ")
+          : "sem puxador relevante"),
+    ],
+  };
+
   const greenAuditPanelAllRows = greenAuditRows.map(
     (row: any, index: number) => {
       const rawStatus = String(
