@@ -3401,35 +3401,152 @@ export default function Home() {
                   "rounded-3xl border p-5 " + getSemaphoreClass(panelScore)
                 }
               >
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                  <div>
-                    <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-muted-foreground">
-                      Semaforo do Branco
+                <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="max-w-4xl">
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <span
+                        className={
+                          "rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-widest " +
+                          cockpitDecision.borderClass +
+                          " " +
+                          cockpitDecision.bgClass +
+                          " " +
+                          cockpitDecision.textClass
+                        }
+                      >
+                        {cockpitDecision.badge}
+                      </span>
+
+                      <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-yellow-300">
+                        Decision Engine V6
+                      </span>
+
+                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                        Semáforo + Cérebro + Calculadora
+                      </span>
                     </div>
 
-                    <h2 className="mt-2 text-3xl md:text-5xl font-black font-mono uppercase tracking-tight">
-                      {getSemaphoreEmoji(panelScore)}{" "}
-                      {getSemaphoreLabel(panelScore)}
-                    </h2>
+                    <div
+                      className={
+                        "font-mono text-3xl md:text-5xl font-black uppercase tracking-tight " +
+                        cockpitDecision.textClass
+                      }
+                    >
+                      {getSemaphoreEmoji(panelScore)} {cockpitDecision.label}
+                    </div>
 
-                    <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-2xl">
-                      {getMarketTemperature(panelScore)}. O semaforo recebe
-                      influencia do Cerebro Adaptativo, cruzando ausencia,
-                      frequencia, Lista B35AL, puxadores pre-branco, quadrante,
-                      mercado atual, auditoria de verdes e DNA pos-branco.
+                    <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+                      {cockpitDecision.detail}
                     </p>
+
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      {getMarketTemperature(panelScore)}. O motor cruza
+                      ausência, frequência, Lista B35AL, puxadores pré-branco,
+                      quadrante, mercado atual, auditoria de verdes, DNA
+                      pós-branco e ranking da calculadora.
+                    </p>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+                      <div className="rounded-2xl border border-yellow-500/25 bg-yellow-500/10 p-3">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          Próximo alvo
+                        </div>
+
+                        <div className="mt-1 font-mono text-xl font-black text-yellow-200">
+                          {cockpitNextTarget
+                            ? cockpitNextTarget.targetTime
+                            : "—"}
+                        </div>
+
+                        <div className="text-[11px] text-zinc-400">
+                          {cockpitNextTarget
+                            ? cockpitTargetDistance <= 0
+                              ? "janela ativa"
+                              : String(cockpitTargetDistance) + " min"
+                            : "sem alvo"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-green-500/25 bg-green-500/10 p-3">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          Score alvo
+                        </div>
+
+                        <div className="mt-1 font-mono text-xl font-black text-green-300">
+                          {cockpitNextTarget
+                            ? String(cockpitTargetScore) + "%"
+                            : "—"}
+                        </div>
+
+                        <div className="text-[11px] text-zinc-400">
+                          {cockpitNextTarget
+                            ? cockpitNextTarget.forceLabel
+                            : "aguardando"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-3">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          Cérebro
+                        </div>
+
+                        <div className="mt-1 font-mono text-xl font-black text-blue-300">
+                          {brainScore}/100
+                        </div>
+
+                        <div className="text-[11px] text-zinc-400">
+                          {brainStatusLabel}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                          Ausência
+                        </div>
+
+                        <div className="mt-1 font-mono text-xl font-black text-white">
+                          {currentAbsence}
+                        </div>
+
+                        <div className="text-[11px] text-zinc-400">
+                          giros sem branco
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="rounded-[2rem] border border-white/15 bg-black/35 p-5 text-center min-w-[170px]">
+                  <div className="rounded-[2rem] border border-white/15 bg-black/35 p-5 text-center xl:min-w-[210px]">
                     <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-                      Indice B35AL
+                      Índice B35AL
                     </div>
 
-                    <div className="mt-1 text-5xl font-black font-mono text-white">
+                    <div className="mt-1 font-mono text-6xl font-black text-white">
                       {panelScore}
                     </div>
 
                     <div className="text-xs text-muted-foreground">/100</div>
+
+                    <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={
+                          "h-full rounded-full " + cockpitDecision.barClass
+                        }
+                        style={{
+                          width:
+                            String(Math.max(0, Math.min(100, panelScore))) +
+                            "%",
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      className={
+                        "mt-3 text-xs font-black uppercase tracking-widest " +
+                        cockpitDecision.textClass
+                      }
+                    >
+                      {getSemaphoreLabel(panelScore)}
+                    </div>
                   </div>
                 </div>
 
