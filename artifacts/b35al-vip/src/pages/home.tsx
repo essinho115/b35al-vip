@@ -1660,8 +1660,8 @@ export default function Home() {
         ? activeCalculatorTargets
         : topCalculatorTargets;
 
-  const calculatorTargetRowsForPanel = visibleCalculatorTargets.map(
-    (row: any, index: number) => {
+  const calculatorTargetRowsForPanel = visibleCalculatorTargets
+    .map((row: any, index: number) => {
       const rawTargetMinute =
         row.targetMinute ??
         row.minute ??
@@ -1676,8 +1676,31 @@ export default function Home() {
         currentHour ?? 0,
       );
 
-      const score = toNumber(row.decisionScore, 0);
+      const rawScore = toNumber(row.decisionScore, 0);
       const distance = toNumber(row.distance, 999);
+
+      /**
+       * Trava de Distância V6:
+       * O score bruto continua existindo, mas o painel usa score operacional.
+       * Alvo longe não pode parecer entrada imediata.
+       */
+      const distancePenalty =
+        distance < 0
+          ? 35
+          : distance <= 2
+            ? 0
+            : distance <= 5
+              ? 4
+              : distance <= 15
+                ? 10
+                : distance <= 30
+                  ? 20
+                  : 32;
+
+      const operationalScore = Math.max(
+        0,
+        Math.min(100, rawScore - distancePenalty),
+      );
 
       const targetTime =
         targetMinute >= 0
@@ -1693,18 +1716,45 @@ export default function Home() {
             ? "AGORA"
             : distance <= 2
               ? "ATIVO"
-              : distance <= 15
-                ? "AGUARDANDO"
-                : "FUTURO";
+              : distance <= 5
+                ? "ZONA CRÍTICA"
+                : distance <= 15
+                  ? "AGUARDANDO"
+                  : "FUTURO";
 
       const forceLabel =
-        score >= 80
-          ? "MUITO FORTE"
-          : score >= 68
-            ? "FORTE"
-            : score >= 55
-              ? "OBSERVA"
-              : "FRACO";
+        distance > 15
+          ? rawScore >= 80
+            ? "RADAR FORTE"
+            : "RADAR"
+          : operationalScore >= 85
+            ? "MUITO FORTE"
+            : operationalScore >= 72
+              ? "FORTE"
+              : operationalScore >= 55
+                ? "OBSERVA"
+                : "FRACO";
+
+      const urgencyWeight =
+        distance < 0
+          ? -80
+          : distance === 0
+            ? 120
+            : distance <= 2
+              ? 100
+              : distance <= 5
+                ? 75
+                : distance <= 15
+                  ? 45
+                  : distance <= 30
+                    ? 10
+                    : 0;
+
+      const panelPriority =
+        operationalScore +
+        urgencyWeight +
+        (row.inMentorList ? 8 : 0) +
+        (row.hasPuller ? 8 : 0);
 
       const baseReasons = [
         row.reason,
@@ -1714,6 +1764,12 @@ export default function Home() {
         row.description,
         row.inMentorList ? "Está na lista/manual do mentor" : null,
         row.hasPuller ? "Tem puxador/confluência" : null,
+        distance > 15
+          ? "Alvo futuro: score reduzido pela Trava de Distância V6"
+          : null,
+        distance <= 5 && distance >= 0
+          ? "Janela curta: prioridade operacional elevada"
+          : null,
       ].filter(Boolean);
 
       return {
@@ -1723,21 +1779,49 @@ export default function Home() {
           "-" +
           String(targetTime) +
           "-" +
-          String(score),
+          String(operationalScore),
         rank: index + 1,
         targetTime,
         targetMinute,
         targetHour,
-        score,
+
+        /**
+         * score = score operacional exibido no painel.
+         * rawScore = score original da calculadora.
+         */
+        score: operationalScore,
+        rawScore,
         distance,
         statusLabel,
         forceLabel,
+        panelPriority,
         inMentorList: Boolean(row.inMentorList),
         hasPuller: Boolean(row.hasPuller),
-        reasons: baseReasons.slice(0, 3),
+        reasons: baseReasons.slice(0, 4),
       };
-    },
-  );
+    })
+    .sort((a, b) => {
+      if (b.panelPriority !== a.panelPriority) {
+        return b.panelPriority - a.panelPriority;
+      }
+
+      if (a.distance !== b.distance) {
+        return a.distance - b.distance;
+      }
+
+      return b.score - a.score;
+    })
+    .map((target, index) => ({
+      ...target,
+      rank: index + 1,
+      key:
+        "calculator-target-" +
+        String(index + 1) +
+        "-" +
+        String(target.targetTime) +
+        "-" +
+        String(target.score),
+    }));
 
   const cockpitNextTarget = calculatorTargetRowsForPanel[0] ?? null;
 
