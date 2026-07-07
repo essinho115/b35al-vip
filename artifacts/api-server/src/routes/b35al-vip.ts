@@ -927,20 +927,131 @@ function computeGreenScore(
     reasonParts.push("sem puxador 2x");
   }
 
-  if (strictGreen) {
+  const normalizeAuditText = (value: unknown): string =>
+    String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase();
+
+  const recentClosedAuditRows = auditRows
+    .map((row: any) => {
+      const auditText = normalizeAuditText(
+        [
+          row.status,
+          row.result,
+          row.validation,
+          row.reason,
+          row.message,
+          row.description,
+          row.auditStatus,
+          row.greenStatus,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+
+      const isRed =
+        auditText.includes("RED") ||
+        auditText.includes("NAO CONFIRMOU") ||
+        auditText.includes("NAO VALIDOU") ||
+        auditText.includes("LOSS") ||
+        auditText.includes("PERDEU") ||
+        auditText.includes("FALHOU") ||
+        auditText.includes("ERROU");
+
+      const isGreen =
+        !isRed &&
+        (auditText.includes("GREEN") ||
+          auditText.includes("CONFIRMOU") ||
+          auditText.includes("WIN") ||
+          auditText.includes("ACERTOU") ||
+          auditText.includes("GANHOU"));
+
+      if (isRed) return "RED";
+      if (isGreen) return "GREEN";
+
+      return null;
+    })
+    .filter(Boolean)
+    .slice(-12);
+
+  const recentAuditTotal = recentClosedAuditRows.length;
+  const recentAuditWins = recentClosedAuditRows.filter(
+    (result) => result === "GREEN",
+  ).length;
+  const recentAuditReds = recentClosedAuditRows.filter(
+    (result) => result === "RED",
+  ).length;
+
+  const recentAuditWinRate =
+    recentAuditTotal > 0
+      ? Math.round((recentAuditWins / recentAuditTotal) * 100)
+      : 100;
+
+  const auditCold = recentAuditTotal >= 6 && recentAuditWinRate < 45;
+
+  const auditCritical = recentAuditTotal >= 8 && recentAuditWinRate < 35;
+
+  const hasPremiumOverride =
+    strictGreen ||
+    premiumGreen ||
+    (hasRelevantPuller && hasAbsencePressure && hasQuadrantPressure);
+
+  let finalAdaptiveScore = adaptiveScore;
+  let finalShouldActivateGreen = shouldActivateGreen;
+
+  if (auditCritical) {
+    finalAdaptiveScore = Math.max(0, finalAdaptiveScore - 18);
+  } else if (auditCold) {
+    finalAdaptiveScore = Math.max(0, finalAdaptiveScore - 10);
+  }
+
+  if (auditCritical && !hasPremiumOverride) {
+    finalShouldActivateGreen = false;
+    reasonParts.push(
+      "verde bloqueado pela auditoria recente: " +
+        String(recentAuditWinRate) +
+        "% em " +
+        String(recentAuditTotal) +
+        " sinais",
+    );
+  } else if (auditCold && adaptiveGreen && !hasRelevantPuller) {
+    finalShouldActivateGreen = false;
+    reasonParts.push(
+      "verde adaptativo segurado pela auditoria recente: " +
+        String(recentAuditWinRate) +
+        "% em " +
+        String(recentAuditTotal) +
+        " sinais",
+    );
+  } else if (strictGreen) {
     reasonParts.push("verde real autorizado por regra base");
-  } else if (adaptiveGreen) {
-    reasonParts.push("verde real autorizado pelo cerebro adaptativo");
   } else if (premiumGreen) {
     reasonParts.push("verde premium autorizado pelo cerebro");
+  } else if (adaptiveGreen) {
+    reasonParts.push("verde real autorizado pelo cerebro adaptativo");
   } else {
     reasonParts.push("verde bloqueado pelo cerebro/sem confluencia suficiente");
   }
 
+  if (recentAuditTotal > 0) {
+    reasonParts.push(
+      "auditoria recente " +
+        String(recentAuditWinRate) +
+        "% (" +
+        String(recentAuditWins) +
+        "G/" +
+        String(recentAuditReds) +
+        "R em " +
+        String(recentAuditTotal) +
+        ")",
+    );
+  }
+
   return {
-    score: adaptiveScore,
+    score: finalAdaptiveScore,
     baseScore,
-    adaptiveScore,
+    adaptiveScore: finalAdaptiveScore,
     reason: [...reasonParts, ...brainInfluence.reasons].join(" • "),
     absence,
     averageGap,
@@ -951,7 +1062,7 @@ function computeGreenScore(
     hasRelevantPuller,
     hasAbsencePressure,
     hasQuadrantPressure,
-    shouldActivateGreen,
+    shouldActivateGreen: finalShouldActivateGreen,
     brainInfluence,
   };
 }
