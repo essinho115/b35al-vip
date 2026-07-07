@@ -137,24 +137,35 @@ function fmtDateTime(iso?: string | null) {
 function fmtNumber(value?: number | null) {
   return (value ?? 0).toLocaleString("pt-BR");
 }
+
+type WhiteHourlyBrainStatus = "quente" | "normal" | "fria" | "sem-dados";
+
 type WhiteHourlyBrainRow = {
   hour: string;
   totalWhites: number;
   whiteMinutes: string[];
   lastWhiteAt: string | null;
+  lastWhiteMinute: string | null;
   averageGapMinutes: number | null;
   minGapMinutes: number | null;
   maxGapMinutes: number | null;
-  status: "quente" | "normal" | "fria" | "sem-dados";
+  currentAbsenceMinutes: number | null;
+  recentSharePct: number;
+  status: WhiteHourlyBrainStatus;
 };
 
 type WhiteHourlyBrainSummary = {
   totalWhites: number;
   totalHours: number;
+  totalSpins: number;
+  baseLimit: number;
   averageWhitesPerHour: number;
   hottestHour: WhiteHourlyBrainRow | null;
   coldestHour: WhiteHourlyBrainRow | null;
   currentHour: WhiteHourlyBrainRow | null;
+  lastWhiteAt: string | null;
+  lastWhiteHour: string | null;
+  currentWhiteAbsenceMinutes: number | null;
   rows: WhiteHourlyBrainRow[];
 };
 
@@ -236,13 +247,24 @@ function SectionTitle({
 }
 
 function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
-  const whites = history
-    .filter(isWhiteSpin)
+  const now = new Date();
+
+  const source = Array.isArray(history)
+    ? history.slice(0, LIVE_BRAIN_HISTORY_LIMIT)
+    : [];
+
+  const parsedSpins = source
     .map((spin) => {
       const date = parseSpinTimeToDate(spin);
       return date ? { spin, date } : null;
     })
     .filter(Boolean) as Array<{ spin: any; date: Date }>;
+
+  const orderedSpins = [...parsedSpins].sort(
+    (a, b) => a.date.getTime() - b.date.getTime(),
+  );
+
+  const whites = orderedSpins.filter((item) => isWhiteSpin(item.spin));
 
   const grouped = new Map<string, Date[]>();
 
@@ -253,6 +275,130 @@ function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
     grouped.set(hour, list);
   }
 
+  const totalWhites = whites.length;
+  const totalHours = Array.from(grouped.values()).filter(
+    (list) => list.length > 0,
+  ).length;
+
+  /**
+   * Média real por hora:
+   * divide os brancos pelas 24 horas do dia.
+   *
+   * Antes estava dividindo só pelas horas que tiveram branco,
+   * isso deixava a média mais alta do que deveria.
+   */
+  const averageWhitesPerHour =
+    totalWhites > 0 ? Number((totalWhites / 24).toFixed(2)) : 0;
+
+  const rows: WhiteHourlyBrainRow[] = Array.from({ length: 24 }).map(
+    (_, index) => {
+      const hour = String(index).padStart(2, "0") + "h";
+
+      const dates = [...(grouped.get(hour) ?? [])].sort(
+        (a, b) => a.getTime() - b.getTime(),
+      );
+
+      const gaps = dates
+        .slice(1)
+        .map((date, idx) => minutesBetween(dates[idx], date))
+        .filter((gap) => Number.isFinite(gap));
+
+      const totalWhitesInHour = dates.length;
+      const lastWhiteDate =
+        dates.length > 0 ? dates[dates.length - 1] : null;
+
+      const averageGapMinutes =
+        gaps.length > 0
+          ? Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)
+          : null;
+
+      const minGapMinutes = gaps.length > 0 ? Math.min(...gaps) : null;
+      const maxGapMinutes = gaps.length > 0 ? Math.max(...gaps) : null;
+
+      const whiteMinutes = dates.map(formatMinuteKey);
+
+      const currentAbsenceMinutes = lastWhiteDate
+        ? minutesBetween(lastWhiteDate, now)
+        : null;
+
+      const recentSharePct =
+        totalWhites > 0
+          ? Number(((totalWhitesInHour / totalWhites) * 100).toFixed(1))
+          : 0;
+
+      let status: WhiteHourlyBrainStatus = "sem-dados";
+
+      if (totalWhitesInHour > 0) {
+        if (
+          averageWhitesPerHour > 0 &&
+          totalWhitesInHour >= averageWhitesPerHour * 1.25
+        ) {
+          status = "quente";
+        } else if (
+          averageWhitesPerHour > 0 &&
+          totalWhitesInHour <= averageWhitesPerHour * 0.55
+        ) {
+          status = "fria";
+        } else {
+          status = "normal";
+        }
+      }
+
+      return {
+        hour,
+        totalWhites: totalWhitesInHour,
+        whiteMinutes,
+        lastWhiteAt: lastWhiteDate ? lastWhiteDate.toISOString() : null,
+        lastWhiteMinute: lastWhiteDate ? formatMinuteKey(lastWhiteDate) : null,
+        averageGapMinutes,
+        minGapMinutes,
+        maxGapMinutes,
+        currentAbsenceMinutes,
+        recentSharePct,
+        status,
+      };
+    },
+  );
+
+  const rowsWithWhite = rows.filter((row) => row.totalWhites > 0);
+
+  const hottestHour =
+    rowsWithWhite.length > 0
+      ? [...rowsWithWhite].sort((a, b) => b.totalWhites - a.totalWhites)[0]
+      : null;
+
+  const coldestHour =
+    rowsWithWhite.length > 0
+      ? [...rowsWithWhite].sort((a, b) => a.totalWhites - b.totalWhites)[0]
+      : null;
+
+  const nowHour = formatHourKey(now);
+  const currentHour = rows.find((row) => row.hour === nowHour) ?? null;
+
+  const lastWhiteDate =
+    whites.length > 0 ? whites[whites.length - 1].date : null;
+
+  const lastWhiteHour = lastWhiteDate ? formatHourKey(lastWhiteDate) : null;
+
+  const currentWhiteAbsenceMinutes = lastWhiteDate
+    ? minutesBetween(lastWhiteDate, now)
+    : null;
+
+  return {
+    totalWhites,
+    totalHours,
+    totalSpins: parsedSpins.length,
+    baseLimit: LIVE_BRAIN_HISTORY_LIMIT,
+    averageWhitesPerHour,
+    hottestHour,
+    coldestHour,
+    currentHour,
+    lastWhiteAt: lastWhiteDate ? lastWhiteDate.toISOString() : null,
+    lastWhiteHour,
+    currentWhiteAbsenceMinutes,
+    rows,
+  };
+}
   const rows: WhiteHourlyBrainRow[] = Array.from({ length: 24 }).map(
     (_, index) => {
       const hour = String(index).padStart(2, "0") + "h";
@@ -858,7 +1004,21 @@ function getCalculatorMinuteLabel(distance: number) {
 
 function isWhiteResult(spin?: any | null) {
   if (!spin) return false;
-  return spin.color === "white" || Number(spin.number) === 0;
+
+  const color = String(
+    spin?.color ?? spin?.cor ?? spin?.resultColor ?? "",
+  ).toLowerCase();
+
+  const number = Number(
+    spin?.number ?? spin?.roll ?? spin?.result ?? spin?.value,
+  );
+
+  return (
+    number === 0 ||
+    color === "white" ||
+    color === "branco" ||
+    color === "0"
+  );
 }
 
 function getSignalStatusClass(status: string) {
@@ -1256,6 +1416,28 @@ export default function Home() {
     });
   };
 
+  const normalizeVipSpinRows = (payload: unknown): any[] => {
+    if (Array.isArray(payload)) return payload;
+
+    const maybePayload = payload as {
+      data?: unknown;
+      items?: unknown;
+      rows?: unknown;
+      spins?: unknown;
+      results?: unknown;
+    } | null;
+
+    if (!maybePayload) return [];
+
+    if (Array.isArray(maybePayload.data)) return maybePayload.data;
+    if (Array.isArray(maybePayload.items)) return maybePayload.items;
+    if (Array.isArray(maybePayload.rows)) return maybePayload.rows;
+    if (Array.isArray(maybePayload.spins)) return maybePayload.spins;
+    if (Array.isArray(maybePayload.results)) return maybePayload.results;
+
+    return [];
+  };
+  
   const handleImport = () => {
     try {
       const records = JSON.parse(importJson);
@@ -1420,8 +1602,14 @@ export default function Home() {
    * liveSpins: 300 giros para visual.
    * brainHistory: 3000 para cérebro.
    */
-  const liveSpins = Array.isArray(spins) ? spins : [];
-  const brainHistory = Array.isArray(historySpins) ? historySpins : [];
+  const liveSpins = useMemo(() => {
+    return normalizeVipSpinRows(spins).slice(0, LIVE_PANEL_DISPLAY_LIMIT);
+  }, [spins]);
+
+  const brainHistory = useMemo(() => {
+    return normalizeVipSpinRows(historySpins).slice(0, LIVE_BRAIN_HISTORY_LIMIT);
+  }, [historySpins]);
+
   const displayHistory = liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
 
   const historyRows =
