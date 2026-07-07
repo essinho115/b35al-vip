@@ -1787,55 +1787,180 @@ export default function Home() {
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
-  const currentGreenValidation = {
-    active: Boolean(activeGreenSignal?.active),
-    score: toNumber(activeGreenSignal?.score, panelScore),
-    startedAt: activeGreenSignal?.startedAt
-      ? fmtDateTime(activeGreenSignal.startedAt)
-      : fmtDateTime(currentNow),
-    window: "ate " + String(GREEN_VALIDATION_HOUSES) + " casas",
-    currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
-    housesLeft: toNumber(
-      activeGreenSignal?.housesLeft,
-      GREEN_VALIDATION_HOUSES,
-    ),
-    status: activeGreenSignal?.status ?? "sem verde ativo no momento",
-    reasons: [
-      activeGreenSignal?.reason ?? getSemaphoreLabel(panelScore),
-      "Casa atual: " +
-        String(toNumber(activeGreenSignal?.currentHouse, 0)) +
-        " de " +
-        String(GREEN_VALIDATION_HOUSES),
-      "Faltam: " +
-        String(
-          toNumber(activeGreenSignal?.housesLeft, GREEN_VALIDATION_HOUSES),
-        ) +
-        " casas",
-      "Ausencia: " + String(currentAbsence) + " giros",
-      "Quadrante: " + String(activeGreenSignal?.quadrant ?? currentQuadrant),
-      "Cerebro: " + brainStatusLabel,
-      "Modo: " + brainMode,
-      "Mercado: " + brainMarketMode,
-      "Lista ativa: " +
-        (activeListItem
-          ? String(activeListItem.projectedHour ?? currentHour ?? 0).padStart(
-              2,
-              "0",
-            ) +
-            ":" +
-            String(activeListItem.minute).padStart(2, "0")
-          : "sem faixa ativa"),
-      "Puxadores pre-branco 3h: " +
-        (relevantPullers.length > 0
-          ? relevantPullers
-              .map(
-                (item) =>
-                  String(item.number) + " (" + String(item.count) + "x)",
-              )
-              .join(", ")
-          : "sem puxador relevante"),
-    ],
-  };
+  const criticalWindowAlert = (() => {
+    if (!status?.connected) {
+      return {
+        badge: "OFFLINE",
+        title: "SISTEMA OFFLINE",
+        detail:
+          "Conecte o monitoramento para ativar o alerta de janela crítica.",
+        target: "—",
+        distanceLabel: "sem leitura",
+        action: "Aguardando conexão",
+        borderClass: "border-red-500/35",
+        bgClass: "bg-red-500/10",
+        textClass: "text-red-300",
+        glowClass: "shadow-[0_0_60px_rgba(239,68,68,0.12)]",
+        barClass: "bg-red-400",
+        progress: 0,
+        pulse: false,
+      };
+    }
+
+    if (!cockpitNextTarget) {
+      return {
+        badge: "SEM ALVO",
+        title: "SEM JANELA CRÍTICA",
+        detail:
+          "Nenhum alvo premium ativo no momento. O cérebro segue observando o mercado.",
+        target: "—",
+        distanceLabel: "sem alvo",
+        action: "Observar",
+        borderClass: "border-white/10",
+        bgClass: "bg-white/[0.04]",
+        textClass: "text-zinc-300",
+        glowClass: "shadow-[0_0_45px_rgba(255,255,255,0.04)]",
+        barClass: "bg-zinc-400",
+        progress: 0,
+        pulse: false,
+      };
+    }
+
+    const distance = toNumber(cockpitTargetDistance, 999);
+    const score = toNumber(cockpitTargetScore, 0);
+    const target = cockpitNextTarget.targetTime;
+
+    if (distance < 0) {
+      return {
+        badge: "VENCIDO",
+        title: "JANELA VENCIDA",
+        detail:
+          "O alvo principal já passou. Aguardar atualização da calculadora antes de nova leitura.",
+        target,
+        distanceLabel: "passou",
+        action: "Aguardar novo alvo",
+        borderClass: "border-zinc-700",
+        bgClass: "bg-zinc-900/70",
+        textClass: "text-zinc-300",
+        glowClass: "shadow-[0_0_45px_rgba(255,255,255,0.04)]",
+        barClass: "bg-zinc-400",
+        progress: 100,
+        pulse: false,
+      };
+    }
+
+    if (distance === 0) {
+      return {
+        badge: "AGORA",
+        title: "ALVO AGORA",
+        detail:
+          "Janela crítica ativa. Confirmar fluxo ao vivo, puxadores e proteção no branco.",
+        target,
+        distanceLabel: "agora",
+        action: "Validar entrada",
+        borderClass: "border-green-500/45",
+        bgClass: "bg-green-500/10",
+        textClass: "text-green-300",
+        glowClass: "shadow-[0_0_75px_rgba(34,197,94,0.20)]",
+        barClass: "bg-green-400",
+        progress: 100,
+        pulse: true,
+      };
+    }
+
+    if (distance === 1) {
+      return {
+        badge: "1 MIN",
+        title: "FALTA 1 MINUTO",
+        detail:
+          "Alvo entrando na zona crítica. Preparar leitura final e observar a última sequência.",
+        target,
+        distanceLabel: "1 min",
+        action: "Preparar",
+        borderClass: "border-yellow-400/50",
+        bgClass: "bg-yellow-500/10",
+        textClass: "text-yellow-200",
+        glowClass: "shadow-[0_0_75px_rgba(234,179,8,0.20)]",
+        barClass: "bg-yellow-300",
+        progress: 92,
+        pulse: true,
+      };
+    }
+
+    if (distance <= 2) {
+      return {
+        badge: "2 MIN",
+        title: "FALTAM 2 MINUTOS",
+        detail:
+          "Janela muito próxima. Monitorar se o fluxo confirma lista, puxador e ausência.",
+        target,
+        distanceLabel: String(distance) + " min",
+        action: "Atenção máxima",
+        borderClass: "border-yellow-500/45",
+        bgClass: "bg-yellow-500/10",
+        textClass: "text-yellow-300",
+        glowClass: "shadow-[0_0_70px_rgba(234,179,8,0.18)]",
+        barClass: "bg-yellow-400",
+        progress: 86,
+        pulse: true,
+      };
+    }
+
+    if (distance <= 5) {
+      return {
+        badge: "5 MIN",
+        title: "JANELA PRÓXIMA",
+        detail:
+          "Alvo forte se aproximando. Aguardar o mercado entrar na zona de confirmação.",
+        target,
+        distanceLabel: String(distance) + " min",
+        action: "Preparar leitura",
+        borderClass: "border-yellow-500/35",
+        bgClass: "bg-yellow-500/10",
+        textClass: "text-yellow-300",
+        glowClass: "shadow-[0_0_55px_rgba(234,179,8,0.14)]",
+        barClass: "bg-yellow-400",
+        progress: Math.max(60, 100 - distance * 8),
+        pulse: false,
+      };
+    }
+
+    if (distance <= 15) {
+      return {
+        badge: "AGUARDANDO",
+        title: "ALVO DENTRO DA JANELA",
+        detail:
+          "Existe alvo forte dentro dos próximos 15 minutos. Manter leitura e aguardar aproximação.",
+        target,
+        distanceLabel: String(distance) + " min",
+        action: "Acompanhar",
+        borderClass: "border-blue-500/35",
+        bgClass: "bg-blue-500/10",
+        textClass: "text-blue-300",
+        glowClass: "shadow-[0_0_55px_rgba(59,130,246,0.12)]",
+        barClass: "bg-blue-400",
+        progress: Math.max(20, 100 - distance * 5),
+        pulse: false,
+      };
+    }
+
+    return {
+      badge: "FUTURO",
+      title: "ALVO FUTURO",
+      detail:
+        "O próximo alvo ainda está distante. O painel mantém o radar ativo até a janela crítica.",
+      target,
+      distanceLabel: String(distance) + " min",
+      action: "Monitorar",
+      borderClass: "border-white/10",
+      bgClass: "bg-white/[0.04]",
+      textClass: "text-zinc-300",
+      glowClass: "shadow-[0_0_45px_rgba(255,255,255,0.04)]",
+      barClass: "bg-zinc-400",
+      progress: 10,
+      pulse: false,
+    };
+  })();
 
   const greenAuditPanelAllRows = greenAuditRows.map(
     (row: any, index: number) => {
