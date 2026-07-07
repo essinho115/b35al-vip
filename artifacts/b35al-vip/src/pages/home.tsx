@@ -1739,6 +1739,88 @@ export default function Home() {
     },
   );
 
+  const calculatorTargetRowsForPanel = visibleCalculatorTargets.map(
+    (row: any, index: number) => {
+      const rawTargetMinute =
+        row.targetMinute ??
+        row.minute ??
+        row.projectedMinute ??
+        row.target ??
+        null;
+
+      const targetMinute = toNumber(rawTargetMinute, -1);
+
+      const targetHour = toNumber(
+        row.targetHour ?? row.projectedHour ?? currentHour,
+        currentHour ?? 0,
+      );
+
+      const score = toNumber(row.decisionScore, 0);
+      const distance = toNumber(row.distance, 999);
+
+      const targetTime =
+        targetMinute >= 0
+          ? String(targetHour).padStart(2, "0") +
+            ":" +
+            String(targetMinute).padStart(2, "0")
+          : "—";
+
+      const statusLabel =
+        distance < 0
+          ? "VENCIDO"
+          : distance === 0
+            ? "AGORA"
+            : distance <= 2
+              ? "ATIVO"
+              : distance <= 15
+                ? "AGUARDANDO"
+                : "FUTURO";
+
+      const forceLabel =
+        score >= 80
+          ? "MUITO FORTE"
+          : score >= 68
+            ? "FORTE"
+            : score >= 55
+              ? "OBSERVA"
+              : "FRACO";
+
+      const baseReasons = [
+        row.reason,
+        row.label,
+        row.base,
+        row.pattern,
+        row.description,
+        row.inMentorList ? "Está na lista/manual do mentor" : null,
+        row.hasPuller ? "Tem puxador/confluência" : null,
+      ].filter(Boolean);
+
+      return {
+        key:
+          "calculator-target-" +
+          String(index) +
+          "-" +
+          String(targetTime) +
+          "-" +
+          String(score),
+        rank: index + 1,
+        targetTime,
+        targetMinute,
+        targetHour,
+        score,
+        distance,
+        statusLabel,
+        forceLabel,
+        inMentorList: Boolean(row.inMentorList),
+        hasPuller: Boolean(row.hasPuller),
+        reasons: baseReasons.slice(0, 3),
+      };
+    },
+  );
+
+  // COCKPIT PRINCIPAL V6 ENTRA AQUI
+
+  const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
@@ -3241,7 +3323,113 @@ export default function Home() {
             </CardContent>
           </Card>
         </div>
+        {/* COCKPIT PRINCIPAL V6 ENTRA AQUI */}
 
+        <Card className="mb-5 overflow-hidden rounded-[2rem] border border-yellow-500/25 bg-[#050505]/95 shadow-[0_0_60px_rgba(234,179,8,0.12)]">
+          <CardContent className="p-4 md:p-5">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span
+                    className={
+                      "rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-widest " +
+                      cockpitDecision.borderClass +
+                      " " +
+                      cockpitDecision.bgClass +
+                      " " +
+                      cockpitDecision.textClass
+                    }
+                  >
+                    {cockpitDecision.badge}
+                  </span>
+
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                    Cockpit Principal V6
+                  </span>
+                </div>
+
+                <div
+                  className={
+                    "text-2xl md:text-3xl font-black uppercase tracking-tight " +
+                    cockpitDecision.textClass
+                  }
+                >
+                  🧠 {cockpitDecision.label}
+                </div>
+
+                <p className="mt-2 max-w-3xl text-sm text-zinc-400">
+                  {cockpitDecision.detail}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:min-w-[620px]">
+                <div className="rounded-2xl border border-yellow-500/25 bg-yellow-500/10 p-3">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                    Próximo alvo
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-black text-yellow-200">
+                    {cockpitNextTarget ? cockpitNextTarget.targetTime : "—"}
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {cockpitNextTarget
+                      ? cockpitTargetDistance <= 0
+                        ? "agora"
+                        : String(cockpitTargetDistance) + " min"
+                      : "sem alvo"}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-green-500/25 bg-green-500/10 p-3">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                    Score alvo
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-black text-green-300">
+                    {cockpitNextTarget ? String(cockpitTargetScore) + "%" : "—"}
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {cockpitNextTarget
+                      ? cockpitNextTarget.forceLabel
+                      : "aguardando"}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-blue-500/25 bg-blue-500/10 p-3">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                    Cérebro
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-black text-blue-300">
+                    {brainScore}/100
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {brainStatusLabel}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">
+                    Ausência
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-black text-white">
+                    {currentAbsence}
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    giros sem branco
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+              <div
+                className={"h-full rounded-full " + cockpitDecision.barClass}
+                style={{
+                  width:
+                    String(Math.max(0, Math.min(100, cockpitPanelScore))) + "%",
+                }}
+              />
+            </div>
+          </CardContent>
+        </Card>
         <Card className="mb-5 overflow-hidden rounded-[2rem] border border-yellow-500/30 bg-gradient-to-br from-[#12100a] via-[#070707] to-[#030303] shadow-[0_0_65px_rgba(234,179,8,0.14)]">
           <CardContent className="p-4 md:p-5">
             <div className="grid grid-cols-1 xl:grid-cols-[1.1fr_0.9fr] gap-4">
