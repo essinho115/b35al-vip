@@ -1787,98 +1787,110 @@ export default function Home() {
   const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
-  const currentGreenValidation = {
-    active: Boolean(activeGreenSignal?.active),
-    score: toNumber(activeGreenSignal?.score, panelScore),
-    startedAt: activeGreenSignal?.startedAt
-      ? fmtDateTime(activeGreenSignal.startedAt)
-      : fmtDateTime(currentNow),
-    window: "ate " + String(GREEN_VALIDATION_HOUSES) + " casas",
-    currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
-    housesLeft: toNumber(
-      activeGreenSignal?.housesLeft,
-      GREEN_VALIDATION_HOUSES,
-    ),
-    status: activeGreenSignal?.status ?? "sem verde ativo no momento",
-    reasons: [
-      activeGreenSignal?.reason ?? getSemaphoreLabel(panelScore),
-      "Casa atual: " +
-        String(toNumber(activeGreenSignal?.currentHouse, 0)) +
-        " de " +
-        String(GREEN_VALIDATION_HOUSES),
-      "Faltam: " +
-        String(
-          toNumber(activeGreenSignal?.housesLeft, GREEN_VALIDATION_HOUSES),
-        ) +
-        " casas",
-      "Ausencia: " + String(currentAbsence) + " giros",
-      "Quadrante: " + String(activeGreenSignal?.quadrant ?? currentQuadrant),
-      "Cerebro: " + brainStatusLabel,
-      "Modo: " + brainMode,
-      "Mercado: " + brainMarketMode,
-      "Lista ativa: " +
-        (activeListItem
-          ? String(activeListItem.projectedHour ?? currentHour ?? 0).padStart(
-              2,
-              "0",
-            ) +
-            ":" +
-            String(activeListItem.minute).padStart(2, "0")
-          : "sem faixa ativa"),
-      "Puxadores pre-branco 3h: " +
-        (relevantPullers.length > 0
-          ? relevantPullers
-              .map(
-                (item) =>
-                  String(item.number) + " (" + String(item.count) + "x)",
-              )
-              .join(", ")
-          : "sem puxador relevante"),
-    ],
-  };
-
   const greenAuditPanelAllRows = greenAuditRows.map(
     (row: any, index: number) => {
-      const rawStatus = String(
-        row.status ??
-          row.result ??
-          row.outcome ??
-          row.validation ??
-          row.state ??
-          "",
-      ).toUpperCase();
+      const auditText = [
+        row.status,
+        row.result,
+        row.outcome,
+        row.validation,
+        row.state,
+        row.stage,
+        row.type,
+        row.label,
+        row.reason,
+        row.message,
+        row.description,
+        row.resultLabel,
+        row.statusLabel,
+        row.validationStatus,
+        row.auditStatus,
+        row.greenStatus,
+      ]
+        .filter(Boolean)
+        .map((item) => String(item).toUpperCase())
+        .join(" ");
 
-      const rawStage = String(
-        row.stage ?? row.gale ?? row.level ?? row.house ?? "",
-      ).toUpperCase();
+      const auditJsonText = JSON.stringify(row ?? {}).toUpperCase();
 
-      const isRed =
-        rawStatus.includes("RED") ||
-        rawStatus.includes("LOSS") ||
-        rawStatus.includes("LOSE") ||
-        rawStatus.includes("PERDEU") ||
-        rawStatus.includes("FALHOU");
+      const g0Hit =
+        row.g0 === true ||
+        row.g0Hit === true ||
+        row.greenG0 === true ||
+        row.hitG0 === true ||
+        row.house === 0 ||
+        row.currentHouse === 0;
 
-      const isGreen =
-        rawStatus.includes("GREEN") ||
-        rawStatus.includes("WIN") ||
-        rawStatus.includes("GANHOU") ||
-        rawStatus.includes("ACERTOU");
+      const g1Hit =
+        row.g1 === true ||
+        row.g1Hit === true ||
+        row.greenG1 === true ||
+        row.hitG1 === true ||
+        row.gale === 1 ||
+        row.level === 1 ||
+        row.house === 1 ||
+        row.currentHouse === 1;
 
-      const isG1 =
-        rawStatus.includes("G1") ||
-        rawStage.includes("G1") ||
-        String(row.gale ?? "").toUpperCase() === "1" ||
-        String(row.level ?? "").toUpperCase() === "1";
+      const whiteHit =
+        row.whiteHit === true ||
+        row.hitWhite === true ||
+        row.white === true ||
+        row.resultNumber === 0 ||
+        row.number === 0 ||
+        row.roll === 0;
 
-      const statusType = isRed
+      const explicitRed =
+        auditText.includes("RED") ||
+        auditText.includes("LOSS") ||
+        auditText.includes("LOSE") ||
+        auditText.includes("PERDEU") ||
+        auditText.includes("FALHOU") ||
+        auditText.includes("ERROU") ||
+        auditText.includes("DERROTA");
+
+      const explicitGreen =
+        auditText.includes("GREEN") ||
+        auditText.includes("WIN") ||
+        auditText.includes("GANHOU") ||
+        auditText.includes("ACERTOU") ||
+        auditText.includes("VITORIA") ||
+        auditText.includes("VITÓRIA") ||
+        auditText.includes("VALIDADO");
+
+      const explicitG1 =
+        auditText.includes("G1") ||
+        auditText.includes("GALE 1") ||
+        auditText.includes("GALE1") ||
+        auditText.includes("CASA 1");
+
+      const explicitPending =
+        auditText.includes("PENDENTE") ||
+        auditText.includes("PENDING") ||
+        auditText.includes("ATIVO") ||
+        auditText.includes("ACTIVE") ||
+        auditText.includes("AGUARDANDO") ||
+        auditText.includes("VALIDANDO");
+
+      const hasClosedResult =
+        explicitRed ||
+        explicitGreen ||
+        g0Hit ||
+        g1Hit ||
+        whiteHit ||
+        auditJsonText.includes('"STATUS":"GREEN"') ||
+        auditJsonText.includes('"STATUS":"RED"') ||
+        auditJsonText.includes('"RESULT":"GREEN"') ||
+        auditJsonText.includes('"RESULT":"RED"');
+
+      const statusType = explicitRed
         ? "red"
-        : isGreen && isG1
+        : g1Hit || (explicitGreen && explicitG1)
           ? "g1"
-          : isGreen
+          : g0Hit || whiteHit || explicitGreen
             ? "green"
-            : "pending";
-
+            : explicitPending || !hasClosedResult
+              ? "pending"
+              : "pending";
       const statusLabel =
         statusType === "red"
           ? "RED"
