@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import {
   useGetVipStatus,
   useGetVipStats,
   useListVipSpins,
@@ -37,6 +38,7 @@ import {
   ListChecks,
   ShieldCheck,
   Calculator,
+  Brain,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -201,6 +203,30 @@ function formatMinuteKey(date: Date): string {
 
 function minutesBetween(a: Date, b: Date): number {
   return Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
+}
+
+function SectionTitle({
+  icon: Icon,
+  title,
+  subtitle,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="rounded-xl border border-white/10 bg-white/[0.05] p-2">
+        <Icon className="h-5 w-5 text-yellow-300" />
+      </div>
+      <div>
+        <CardTitle className="text-lg text-white">{title}</CardTitle>
+        {subtitle ? (
+          <p className="mt-1 text-xs text-zinc-400">{subtitle}</p>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
