@@ -5774,9 +5774,6 @@ export default function Home() {
               </CardContent>
             </Card>
 
-              </CardContent>
-            </Card>
-
             <Card className="xl:col-span-12 overflow-hidden rounded-3xl border border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-xl shadow-black/20">
               <CardHeader className="border-b border-white/10 pb-4">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
