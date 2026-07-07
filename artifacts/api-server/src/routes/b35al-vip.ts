@@ -1040,13 +1040,42 @@ async function computeGreenAuditState(
     const whiteIndex = validationWindow.findIndex(isWhiteSpin);
     const confirmed = whiteIndex >= 0;
     const whiteSpin = confirmed ? validationWindow[whiteIndex] : null;
-    const house = confirmed ? whiteIndex + 1 : null;
+
+    /**
+     * Auditoria V6:
+     * whiteIndex 0 = confirmou na casa 0 = GREEN seco
+     * whiteIndex 1/2/3 = confirmou em G1 operacional
+     */
+    const house = confirmed ? whiteIndex : null;
 
     const housesAlreadyPassed = validationWindow.length;
     const housesLeft = Math.max(
       0,
       GREEN_VALIDATION_HOUSES - housesAlreadyPassed,
     );
+
+    const auditResultType = confirmed
+      ? house === 0
+        ? "GREEN"
+        : "GREEN_G1"
+      : housesLeft <= 0
+        ? "RED"
+        : "PENDING";
+
+    const auditResultLabel =
+      auditResultType === "GREEN"
+        ? "GREEN seco"
+        : auditResultType === "GREEN_G1"
+          ? "GREEN G1"
+          : auditResultType === "RED"
+            ? "RED"
+            : "PENDENTE";
+
+    const auditFinalMessage = confirmed
+      ? "confirmou na casa " + String(house)
+      : housesLeft <= 0
+        ? "nao confirmou ate +" + String(GREEN_VALIDATION_HOUSES)
+        : "aguardando validacao ate +" + String(GREEN_VALIDATION_HOUSES);
 
     const stillActive =
       !confirmed && housesAlreadyPassed < GREEN_VALIDATION_HOUSES;
@@ -1061,16 +1090,21 @@ async function computeGreenAuditState(
         housesLeft,
         status:
           housesAlreadyPassed === 0
-            ? "verde ativo - aguardando casa 1 • " + brainInfluence.mode
+            ? "verde ativo - aguardando casa 0 • " + brainInfluence.mode
             : "verde ativo - casa " +
               String(housesAlreadyPassed) +
-              " de " +
+              " de +" +
               String(GREEN_VALIDATION_HOUSES) +
               " • " +
               brainInfluence.mode,
         minute,
         quadrant,
-        reason,
+        reason:
+          reason +
+          " • status auditoria: " +
+          auditResultLabel +
+          " • " +
+          auditFinalMessage,
       };
     }
 
