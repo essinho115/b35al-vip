@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { db, spinsTable } from "@workspace/db";
+
+import {
+  readWhiteHourlyArchive,
+  syncWhiteHourlyArchiveFromDays,
+} from "../services/white-hourly-archive";
 import {
   GetVipStatusResponse,
   ConnectVipStreamResponse,
@@ -1400,6 +1405,62 @@ router.get("/status", async (_req, res): Promise<void> => {
   });
 });
 
+router.get("/white-hourly-archive", async (_req, res) => {
+  try {
+    const days = await readWhiteHourlyArchive();
+
+    res.json({
+      ok: true,
+      days,
+      totalDays: days.length,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("[B35AL VIP] Erro ao ler white-hourly-archive:", error);
+
+    res.status(500).json({
+      ok: false,
+      days: [],
+      error: "Erro ao ler base abreviada do branco.",
+    });
+  }
+});
+
+router.post("/white-hourly-archive/sync", async (req, res) => {
+  try {
+    const days = Array.isArray(req.body?.days) ? req.body.days : [];
+
+    const savedDays = await syncWhiteHourlyArchiveFromDays(days);
+
+    res.json({
+      ok: true,
+      days: savedDays,
+      totalDays: savedDays.length,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error(
+      "[B35AL VIP] Erro ao sincronizar white-hourly-archive:",
+      error,
+    );
+
+    res.status(500).json({
+      ok: false,
+      error: "Erro ao salvar base abreviada do branco.",
+    });
+  }
+});
+
+router.post("/connect", async (req, res): Promise<void> => {
+  connect();
+
+  req.log.info("vip: connect requested");
+
+  const status = await getStatus();
+
+  res.json(ConnectVipStreamResponse.parse(status));
+});
+
 router.post("/connect", async (req, res): Promise<void> => {
   connect();
 
@@ -1534,3 +1595,4 @@ router.get("/stats", async (_req, res): Promise<void> => {
 
 export default router;
 
+artifacts / api - serve;
