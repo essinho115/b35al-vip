@@ -6,9 +6,12 @@ import {
   BrainPanel,
   BrainDecisionPanel,
   BrainWeightsPanel,
+  BrainLearningPanel,
   WhiteTimeline,
   runBrainEngine,
   applyBrainLearning,
+  loadBrainWeights,
+  saveBrainWeights,
 } from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -3958,7 +3961,7 @@ export default function Home() {
     })[0] ?? null;
 
   const adaptiveLearning = applyBrainLearning(
-    undefined,
+    loadBrainWeights(),
     greenAuditPanelAllRows.slice(0, 20).flatMap((row) => {
       const success = row.statusType === "green" || row.statusType === "g1";
       const failed = row.statusType === "red";
@@ -4002,7 +4005,9 @@ export default function Home() {
         : 30,
     historicalScore: white3Strength,
   });
-
+  useEffect(() => {
+    saveBrainWeights(adaptiveLearning.weights);
+  }, [adaptiveLearning.weights]);
   const analysisReasons = [
     currentAbsence > averageGap
       ? "Ausencia acima da media: " +
@@ -4526,6 +4531,14 @@ export default function Home() {
                 value: Math.round(adaptiveBrain.weights.historical * 100),
               },
             ]}
+          />
+        </div>
+
+        <div className="mb-5">
+          <BrainLearningPanel
+            learned={adaptiveLearning.learned}
+            corrected={adaptiveLearning.corrected}
+            notes={adaptiveLearning.notes}
           />
         </div>
 

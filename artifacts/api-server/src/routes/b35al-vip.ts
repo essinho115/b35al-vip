@@ -192,6 +192,41 @@ function toNumber(value: unknown, fallback = 0): number {
   return fallback;
 }
 
+type BrainEvolutionWeights = {
+  hour: number;
+  minute: number;
+  absence: number;
+  pressure: number;
+  dna: number;
+  doubleWhite: number;
+  postWhite: number;
+  pullers: number;
+  history: number;
+};
+
+function brainClamp(value: number, min = 0, max = 100) {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, value));
+}
+
+function brainRound(value: number) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value);
+}
+
+function brainToNumber(value: any, fallback = 0) {
+  return toNumber(value, fallback);
+}
+
+function isBrainWhite(spin: any) {
+  const color = String(spin?.color ?? "").toLowerCase();
+  const number = brainToNumber(spin?.number, -1);
+
+  return (
+    color === "white" || color === "branco" || color === "0" || number === 0
+  );
+}
+
 function clampStrength(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
@@ -304,6 +339,392 @@ function computeAverageGap(contextSpins: SpinRow[]): number {
   return gaps.length > 0
     ? gaps.reduce((acc, gap) => acc + gap, 0) / gaps.length
     : 14;
+}
+
+function normalizeBrainWeights(
+  rawWeights: BrainEvolutionWeights,
+): BrainEvolutionWeights {
+  const safeRaw = {
+    hour: Math.max(1, rawWeights.hour),
+    minute: Math.max(1, rawWeights.minute),
+    absence: Math.max(1, rawWeights.absence),
+    pressure: Math.max(1, rawWeights.pressure),
+    dna: Math.max(1, rawWeights.dna),
+    doubleWhite: Math.max(1, rawWeights.doubleWhite),
+    postWhite: Math.max(1, rawWeights.postWhite),
+    pullers: Math.max(1, rawWeights.pullers),
+    history: Math.max(1, rawWeights.history),
+  };
+
+  const total =
+    safeRaw.hour +
+    safeRaw.minute +
+    safeRaw.absence +
+    safeRaw.pressure +
+    safeRaw.dna +
+    safeRaw.doubleWhite +
+    safeRaw.postWhite +
+    safeRaw.pullers +
+    safeRaw.history;
+
+  if (!Number.isFinite(total) || total <= 0) {
+    return {
+      hour: 12,
+      minute: 12,
+      absence: 11,
+      pressure: 11,
+      dna: 10,
+      doubleWhite: 9,
+      postWhite: 10,
+      pullers: 11,
+      history: 14,
+    };
+  }
+
+  const normalized = {
+    hour: Math.round((safeRaw.hour / total) * 100),
+    minute: Math.round((safeRaw.minute / total) * 100),
+    absence: Math.round((safeRaw.absence / total) * 100),
+    pressure: Math.round((safeRaw.pressure / total) * 100),
+    dna: Math.round((safeRaw.dna / total) * 100),
+    doubleWhite: Math.round((safeRaw.doubleWhite / total) * 100),
+    postWhite: Math.round((safeRaw.postWhite / total) * 100),
+    pullers: Math.round((safeRaw.pullers / total) * 100),
+    history: Math.round((safeRaw.history / total) * 100),
+  };
+
+  const diff =
+    100 -
+    (normalized.hour +
+      normalized.minute +
+      normalized.absence +
+      normalized.pressure +
+      normalized.dna +
+      normalized.doubleWhite +
+      normalized.postWhite +
+      normalized.pullers +
+      normalized.history);
+
+  normalized.history += diff;
+
+  return normalized;
+}
+
+function getBrainHourFromSpin(spin?: SpinRow | null): number | null {
+  if (!spin?.createdAt) return null;
+
+  const date =
+    spin.createdAt instanceof Date ? spin.createdAt : new Date(spin.createdAt);
+
+  if (Number.isNaN(date.getTime())) return null;
+
+  const hour = date.getHours();
+
+  return Number.isFinite(hour) ? hour : null;
+}
+
+function buildBrainEvolution(contextSpins: SpinRow[]) {
+  const now = new Date();
+
+  const base = sortChronological(contextSpins).slice(-3000);
+  const recent300 = base.slice(-300);
+  const recent120 = base.slice(-120);
+  const recent60 = base.slice(-60);
+
+  const baseSize = base.length;
+  const whiteCount = base.filter(isWhiteSpin).length;
+
+  const recent300Whites = recent300.filter(isWhiteSpin).length;
+  const recent120Whites = recent120.filter(isWhiteSpin).length;
+  const recent60Whites = recent60.filter(isWhiteSpin).length;
+
+  const absenceSpins = computeAbsence(base);
+  const averageGap = computeAverageGap(base);
+
+  const hourBuckets = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    spins: 0,
+    whites: 0,
+    minutes: [] as number[],
+  }));
+
+  const minuteBuckets = Array.from({ length: 60 }, (_, minute) => ({
+    minute,
+    spins: 0,
+    whites: 0,
+  }));
+
+  for (const spin of base) {
+    const hour = getBrainHourFromSpin(spin);
+    const minute = getMinuteFromDate(spin.createdAt);
+    const white = isWhiteSpin(spin);
+
+    if (hour !== null && hour >= 0 && hour <= 23) {
+      hourBuckets[hour].spins += 1;
+
+      if (white) {
+        hourBuckets[hour].whites += 1;
+
+        if (minute !== null && minute >= 0 && minute <= 59) {
+          hourBuckets[hour].minutes.push(minute);
+        }
+      }
+    }
+
+    if (minute !== null && minute >= 0 && minute <= 59) {
+      minuteBuckets[minute].spins += 1;
+
+      if (white) {
+        minuteBuckets[minute].whites += 1;
+      }
+    }
+  }
+
+  const activeHour = now.getHours();
+  const activeMinute = getMinuteFromDate(now) ?? now.getMinutes();
+
+  const currentHourBucket = hourBuckets[activeHour] ?? hourBuckets[0];
+  const currentMinuteBucket = minuteBuckets[activeMinute] ?? minuteBuckets[0];
+
+  const hotHour =
+    [...hourBuckets]
+      .filter((row) => row.spins > 0)
+      .sort((a, b) => b.whites - a.whites)[0] ?? hourBuckets[activeHour];
+
+  const coldHour =
+    [...hourBuckets]
+      .filter((row) => row.spins > 0)
+      .sort((a, b) => a.whites - b.whites)[0] ?? hourBuckets[activeHour];
+
+  const hotMinute =
+    [...minuteBuckets]
+      .filter((row) => row.spins > 0)
+      .sort((a, b) => b.whites - a.whites)[0] ?? minuteBuckets[activeMinute];
+
+  const avgWhitesPerHour = whiteCount > 0 ? whiteCount / 24 : 0;
+  const avgWhitesPerMinute = whiteCount > 0 ? whiteCount / 60 : 0;
+
+  const hourHeat =
+    avgWhitesPerHour > 0 ? currentHourBucket.whites / avgWhitesPerHour : 0;
+
+  const minuteHeat =
+    avgWhitesPerMinute > 0
+      ? currentMinuteBucket.whites / avgWhitesPerMinute
+      : 0;
+
+  const baseWhiteRate = baseSize > 0 ? whiteCount / baseSize : 0;
+
+  const recent300WhiteRate =
+    recent300.length > 0 ? recent300Whites / recent300.length : 0;
+
+  const recent120WhiteRate =
+    recent120.length > 0 ? recent120Whites / recent120.length : 0;
+
+  const recent60WhiteRate =
+    recent60.length > 0 ? recent60Whites / recent60.length : 0;
+
+  const pressureByRecentWhiteRate =
+    baseWhiteRate > 0 ? recent120WhiteRate / baseWhiteRate : 0;
+
+  let doubleWhiteCount = 0;
+  let postWhiteReturnCount = 0;
+  let whiteBaseForPostAnalysis = 0;
+
+  for (let index = 0; index < base.length; index += 1) {
+    const spin = base[index];
+
+    if (!isWhiteSpin(spin)) continue;
+
+    whiteBaseForPostAnalysis += 1;
+
+    const next1 = base[index + 1] ?? null;
+    const next2 = base[index + 2] ?? null;
+    const next3 = base[index + 3] ?? null;
+    const next4 = base[index + 4] ?? null;
+
+    if (next1 && isWhiteSpin(next1)) {
+      doubleWhiteCount += 1;
+    }
+
+    if (
+      (next1 && isWhiteSpin(next1)) ||
+      (next2 && isWhiteSpin(next2)) ||
+      (next3 && isWhiteSpin(next3)) ||
+      (next4 && isWhiteSpin(next4))
+    ) {
+      postWhiteReturnCount += 1;
+    }
+  }
+
+  const doubleWhiteRate =
+    whiteBaseForPostAnalysis > 0
+      ? doubleWhiteCount / whiteBaseForPostAnalysis
+      : 0;
+
+  const postWhiteReturnRate =
+    whiteBaseForPostAnalysis > 0
+      ? postWhiteReturnCount / whiteBaseForPostAnalysis
+      : 0;
+
+  const pullerCounts = computePreWhitePullers(base);
+
+  const pullers = Object.entries(pullerCounts)
+    .map(([number, count]) => ({
+      number: Number(number),
+      count,
+      strength: whiteCount > 0 ? Math.round((count / whiteCount) * 100) : 0,
+    }))
+    .filter((row) => Number.isFinite(row.number))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const topPullerCount = pullers[0]?.count ?? 0;
+  const pullerConcentration = whiteCount > 0 ? topPullerCount / whiteCount : 0;
+
+  let dnaRepeats = 0;
+  let dnaBase = 0;
+
+  for (let index = 0; index < base.length - 6; index += 1) {
+    const window = base.slice(index, index + 7);
+    const numbers = window
+      .map((spin) => Number(spin.number))
+      .filter((number) => Number.isFinite(number) && number >= 0);
+
+    if (numbers.length < 5) continue;
+
+    dnaBase += 1;
+
+    const uniqueNumbers = new Set(numbers);
+    const hasStrongRepetition = uniqueNumbers.size <= numbers.length - 2;
+    const hasWhiteNearby = window.some(isWhiteSpin);
+
+    if (hasStrongRepetition && hasWhiteNearby) {
+      dnaRepeats += 1;
+    }
+  }
+
+  const dnaRate = dnaBase > 0 ? dnaRepeats / dnaBase : 0;
+
+  const historyQuality = brainClamp((baseSize / 3000) * 100, 0, 100);
+  const whiteSampleQuality = brainClamp((whiteCount / 180) * 100, 0, 100);
+
+  const absencePressure =
+    averageGap > 0 ? brainClamp((absenceSpins / averageGap) * 10, 0, 18) : 0;
+
+  const rawWeights: BrainEvolutionWeights = {
+    hour:
+      10 +
+      brainClamp(hourHeat * 5, 0, 12) +
+      brainClamp(currentHourBucket.whites, 0, 8),
+
+    minute:
+      10 +
+      brainClamp(minuteHeat * 5, 0, 12) +
+      brainClamp(currentMinuteBucket.whites * 2, 0, 8),
+
+    absence:
+      10 +
+      absencePressure +
+      (absenceSpins >= averageGap ? 4 : 0) +
+      (absenceSpins >= averageGap * 1.5 ? 4 : 0),
+
+    pressure:
+      10 +
+      brainClamp(pressureByRecentWhiteRate * 6, 0, 14) +
+      brainClamp(recent60WhiteRate * 100, 0, 6),
+
+    dna: 8 + brainClamp(dnaRate * 40, 0, 18) + (dnaRepeats >= 3 ? 4 : 0),
+
+    doubleWhite:
+      7 +
+      brainClamp(doubleWhiteRate * 70, 0, 18) +
+      (doubleWhiteCount > 0 ? 3 : 0),
+
+    postWhite:
+      8 +
+      brainClamp(postWhiteReturnRate * 55, 0, 18) +
+      (postWhiteReturnCount > 0 ? 3 : 0),
+
+    pullers:
+      9 +
+      brainClamp(pullerConcentration * 70, 0, 18) +
+      brainClamp(pullers.length, 0, 5),
+
+    history:
+      12 +
+      brainClamp(historyQuality / 8, 0, 12) +
+      brainClamp(whiteSampleQuality / 10, 0, 10),
+  };
+
+  const aiWeights = normalizeBrainWeights(rawWeights);
+
+  const confidence = brainRound(
+    brainClamp(
+      historyQuality * 0.35 +
+        whiteSampleQuality * 0.25 +
+        brainClamp(recent300.length / 300, 0, 1) * 20 +
+        brainClamp(pullers.length / 8, 0, 1) * 10 +
+        brainClamp(postWhiteReturnRate * 100, 0, 10),
+      0,
+      100,
+    ),
+  );
+
+  return {
+    status:
+      baseSize < 300 ? "base_fraca" : baseSize < 1000 ? "aprendendo" : "ativo",
+
+    updatedAt: now.toISOString(),
+
+    baseSize,
+    baseLimit: 3000,
+    whiteCount,
+
+    confidence,
+
+    aiWeights,
+    weights: aiWeights,
+
+    labels: {
+      hour: "Hora",
+      minute: "Minuto",
+      absence: "Ausência",
+      pressure: "Pressão",
+      dna: "DNA",
+      doubleWhite: "Branco Duplo",
+      postWhite: "Pós-Branco",
+      pullers: "Puxadores",
+      history: "Histórico",
+    },
+
+    diagnostics: {
+      activeHour,
+      activeMinute,
+
+      baseWhiteRate: brainRound(baseWhiteRate * 100),
+      recent300WhiteRate: brainRound(recent300WhiteRate * 100),
+      recent120WhiteRate: brainRound(recent120WhiteRate * 100),
+      recent60WhiteRate: brainRound(recent60WhiteRate * 100),
+
+      absenceSpins,
+      averageGap: brainRound(averageGap),
+
+      hotHour,
+      coldHour,
+      hotMinute,
+
+      doubleWhiteCount,
+      doubleWhiteRate: brainRound(doubleWhiteRate * 100),
+
+      postWhiteReturnCount,
+      postWhiteReturnRate: brainRound(postWhiteReturnRate * 100),
+
+      dnaRepeats,
+      dnaRate: brainRound(dnaRate * 100),
+
+      pullers,
+    },
+  };
 }
 
 async function getHistorySnapshot(
@@ -1072,7 +1493,7 @@ function computeGreenScore(
   };
 }
 
-async function computeGreenAuditState(
+async function buildGreenAuditState(
   historySnapshot?: HistorySnapshot,
 ): Promise<{
   greenAudit: GreenAuditRow[];
@@ -1080,12 +1501,15 @@ async function computeGreenAuditState(
   brainInfluence: BrainInfluence;
   greenScoreState: GreenScoreState;
   marketQuality: MarketQuality;
+  brainEvolution: ReturnType<typeof buildBrainEvolution>;
   historyDiagnostic: HistoryDiagnostic;
 }> {
   const snapshot =
     historySnapshot ?? (await getHistorySnapshot(GREEN_AUDIT_BASE_LIMIT));
 
   const chronological = snapshot.rowsChronological;
+
+  const brainEvolution = buildBrainEvolution(chronological);
 
   const auditRows: GreenAuditRow[] = [];
 
@@ -1276,13 +1700,14 @@ async function computeGreenAuditState(
     brainInfluence: latestBrainInfluence,
     greenScoreState: latestGreenScoreState,
     marketQuality,
+    brainEvolution,
     historyDiagnostic: snapshot.diagnostic,
   };
 }
 
 router.get("/brain", async (_req, res): Promise<void> => {
   const historySnapshot = await getHistorySnapshot(GREEN_AUDIT_BASE_LIMIT);
-  const greenAuditState = await computeGreenAuditState(historySnapshot);
+  const greenAuditState = await buildGreenAuditState(historySnapshot);
 
   res.setHeader("Cache-Control", "no-store");
 
@@ -1337,7 +1762,7 @@ router.get("/status", async (_req, res): Promise<void> => {
   const [status, b35, greenAuditState] = await Promise.all([
     getStatus(),
     computeB35(),
-    computeGreenAuditState(historySnapshot),
+    buildGreenAuditState(historySnapshot),
   ]);
 
   const parsedStatus = GetVipStatusResponse.parse({ ...status, ...b35 });

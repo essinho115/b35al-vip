@@ -15,3 +15,6 @@ export type {
   BrainWeightsPanelProps,
   BrainWeightItem,
 } from "./BrainWeightsPanel";
+
+export { BrainLearningPanel } from "./BrainLearningPanel";
+export type { BrainLearningPanelProps } from "./BrainLearningPanel";
