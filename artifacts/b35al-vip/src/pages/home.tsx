@@ -4493,98 +4493,112 @@ export default function Home() {
 
         <div className="mb-5">
           <BrainWeightsPanel
-            weights={[
-              {
-                label: "Hora",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.hour ??
-                      (stats as any)?.brainEvolution?.aiWeights?.hour ??
-                      adaptiveBrain.weights.hour * 100,
-                  ),
+            weights={(() => {
+              const s = (stats as any) ?? {};
+
+              const byHour = Array.isArray(s.byHour) ? s.byHour : [];
+              const byMinute = Array.isArray(s.byMinute) ? s.byMinute : [];
+
+              const overall = Number(s.overallWhitePercent ?? 0);
+              const absence = Number(s.currentAbsence ?? 0);
+              const averageGap = Number(s.averageGap ?? 0);
+              const totalSpins = Number(s.totalSpins ?? 0);
+              const whiteCount = Number(s.whiteCount ?? 0);
+
+              const now = new Date();
+              const currentHour = byHour.find(
+                (x: any) => Number(x.bucket) === now.getHours(),
+              );
+              const currentMinute = byMinute.find(
+                (x: any) => Number(x.bucket) === now.getMinutes(),
+              );
+
+              const hotHour = [...byHour].sort(
+                (a: any, b: any) =>
+                  Number(b.whitePercent ?? 0) - Number(a.whitePercent ?? 0),
+              )[0];
+
+              const hotMinute = [...byMinute].sort(
+                (a: any, b: any) =>
+                  Number(b.whitePercent ?? 0) - Number(a.whitePercent ?? 0),
+              )[0];
+
+              const raw = {
+                hour: Math.max(1, Number(currentHour?.whitePercent ?? overall)),
+                minute: Math.max(
+                  1,
+                  Number(currentMinute?.whitePercent ?? overall),
                 ),
-              },
-              {
-                label: "Minuto",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.minute ??
-                      (stats as any)?.brainEvolution?.aiWeights?.minute ??
-                      adaptiveBrain.weights.minute * 100,
-                  ),
+                absence: Math.max(
+                  1,
+                  averageGap > 0 ? (absence / averageGap) * 20 : 1,
                 ),
-              },
-              {
-                label: "Ausência",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.absence ??
-                      (stats as any)?.brainEvolution?.aiWeights?.absence ??
-                      adaptiveBrain.weights.absence * 100,
-                  ),
+                pressure: Math.max(
+                  1,
+                  Number(s.last100?.whitePercent ?? overall),
                 ),
-              },
-              {
-                label: "Pressão",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.pressure ??
-                      (stats as any)?.brainEvolution?.aiWeights?.pressure ??
-                      adaptiveBrain.weights.pressure * 100,
-                  ),
+                dna: Math.max(1, Number(hotMinute?.whitePercent ?? overall)),
+                doubleWhite: Math.max(
+                  1,
+                  Number(s.last300?.whiteCount ?? 0) / 2,
                 ),
-              },
-              {
-                label: "DNA",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.dna ??
-                      (stats as any)?.brainEvolution?.aiWeights?.dna ??
-                      adaptiveBrain.weights.marketDNA * 100,
-                  ),
+                postWhite: Math.max(1, Number(s.last100?.whiteCount ?? 0)),
+                pullers: Math.max(1, Number(hotHour?.whitePercent ?? overall)),
+                history: Math.max(
+                  1,
+                  Math.min(25, totalSpins / 1000 + whiteCount / 200),
                 ),
-              },
-              {
-                label: "Branco Duplo",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.doubleWhite ??
-                      (stats as any)?.brainEvolution?.aiWeights?.doubleWhite ??
-                      adaptiveBrain.weights.doubleWhite * 100,
-                  ),
-                ),
-              },
-              {
-                label: "Pós-Branco",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.postWhite ??
-                      (stats as any)?.brainEvolution?.aiWeights?.postWhite ??
-                      adaptiveBrain.weights.postWhite * 100,
-                  ),
-                ),
-              },
-              {
-                label: "Puxadores",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.pullers ??
-                      (stats as any)?.brainEvolution?.aiWeights?.pullers ??
-                      adaptiveBrain.weights.pullers * 100,
-                  ),
-                ),
-              },
-              {
-                label: "Histórico",
-                value: Math.round(
-                  Number(
-                    (stats as any)?.brainWeights?.history ??
-                      (stats as any)?.brainEvolution?.aiWeights?.history ??
-                      adaptiveBrain.weights.historical * 100,
-                  ),
-                ),
-              },
-            ]}
+              };
+
+              const total =
+                raw.hour +
+                raw.minute +
+                raw.absence +
+                raw.pressure +
+                raw.dna +
+                raw.doubleWhite +
+                raw.postWhite +
+                raw.pullers +
+                raw.history;
+
+              const weights = {
+                hour: Math.round((raw.hour / total) * 100),
+                minute: Math.round((raw.minute / total) * 100),
+                absence: Math.round((raw.absence / total) * 100),
+                pressure: Math.round((raw.pressure / total) * 100),
+                dna: Math.round((raw.dna / total) * 100),
+                doubleWhite: Math.round((raw.doubleWhite / total) * 100),
+                postWhite: Math.round((raw.postWhite / total) * 100),
+                pullers: Math.round((raw.pullers / total) * 100),
+                history: Math.round((raw.history / total) * 100),
+              };
+
+              const diff =
+                100 -
+                (weights.hour +
+                  weights.minute +
+                  weights.absence +
+                  weights.pressure +
+                  weights.dna +
+                  weights.doubleWhite +
+                  weights.postWhite +
+                  weights.pullers +
+                  weights.history);
+
+              weights.history += diff;
+
+              return [
+                { label: "Hora", value: weights.hour },
+                { label: "Minuto", value: weights.minute },
+                { label: "Ausência", value: weights.absence },
+                { label: "Pressão", value: weights.pressure },
+                { label: "DNA", value: weights.dna },
+                { label: "Branco Duplo", value: weights.doubleWhite },
+                { label: "Pós-Branco", value: weights.postWhite },
+                { label: "Puxadores", value: weights.pullers },
+                { label: "Histórico", value: weights.history },
+              ];
+            })()}
           />
           <pre className="mt-4 max-h-60 overflow-auto rounded-xl bg-black/60 p-3 text-[10px] text-green-300">
             {JSON.stringify(
