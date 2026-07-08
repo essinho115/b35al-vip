@@ -1535,12 +1535,18 @@ export default function Home() {
     );
   }, [historySpins]);
 
-  const displayHistory = liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
+  const displayHistory = useMemo(
+    () => liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT),
+    [liveSpins],
+  );
 
-  const historyRows =
-    brainHistory.length > 0
-      ? brainHistory.slice(0, LIVE_BRAIN_HISTORY_LIMIT)
-      : displayHistory;
+  const historyRows = useMemo(
+    () =>
+      brainHistory.length > 0
+        ? brainHistory.slice(0, LIVE_BRAIN_HISTORY_LIMIT)
+        : displayHistory,
+    [brainHistory, displayHistory],
+  );
 
   const historyUsingFallback =
     brainHistory.length === 0 && displayHistory.length > 0;
