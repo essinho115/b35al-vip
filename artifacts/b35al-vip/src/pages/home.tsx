@@ -1,4 +1,12 @@
-import { CockpitPremium } from "@/components/b35-premium";
+import {
+  CockpitPremium,
+  MarketDNA,
+  HistoricalIntelligence,
+  AuditTimeline,
+  BrainPanel,
+  WhiteTimeline,
+  runBrainEngine,
+} from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   useGetVipStatus,
@@ -1535,18 +1543,12 @@ export default function Home() {
     );
   }, [historySpins]);
 
-  const displayHistory = useMemo(
-    () => liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT),
-    [liveSpins],
-  );
+  const displayHistory = liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
 
-  const historyRows = useMemo(
-    () =>
-      brainHistory.length > 0
-        ? brainHistory.slice(0, LIVE_BRAIN_HISTORY_LIMIT)
-        : displayHistory,
-    [brainHistory, displayHistory],
-  );
+  const historyRows =
+    brainHistory.length > 0
+      ? brainHistory.slice(0, LIVE_BRAIN_HISTORY_LIMIT)
+      : displayHistory;
 
   const historyUsingFallback =
     brainHistory.length === 0 && displayHistory.length > 0;
@@ -3946,6 +3948,29 @@ export default function Home() {
       return b.whitePercent - a.whitePercent;
     })[0] ?? null;
 
+  const adaptiveBrain = runBrainEngine({
+    hourScore: currentOperationalHour?.finalScore ?? currentHourWhitePercent,
+    minuteScore: currentMinuteWhitePercent,
+    quadrantScore:
+      currentQuadrant === "Q4"
+        ? 82
+        : currentQuadrant === "Q3"
+          ? 76
+          : currentQuadrant === "Q2"
+            ? 68
+            : 55,
+    absenceScore,
+    pressureScore: cockpitPanelScore,
+    marketDNAScore: panelScore,
+    doubleWhiteScore: doubleWhiteOperationalScore,
+    postWhiteScore: doubleWhiteHistoricalScore,
+    pullerScore:
+      relevantPullers.length > 0
+        ? Math.min(100, 55 + relevantPullers.length * 12)
+        : 30,
+    historicalScore: white3Strength,
+  });
+
   const analysisReasons = [
     currentAbsence > averageGap
       ? "Ausencia acima da media: " +
@@ -4336,13 +4361,13 @@ export default function Home() {
                 ? cockpitNextTarget.reasons
                 : analysisReasons.slice(0, 4)
             }
-            confidence={brainConfidence}
-            brainScore={brainScore}
+            confidence={adaptiveBrain.confidence}
+            brainScore={adaptiveBrain.finalScore}
             panelScore={cockpitPanelScore}
             consensus={[
               { label: "Painel", value: cockpitPanelScore },
-              { label: "Cérebro", value: brainScore },
-              { label: "Confiança", value: brainConfidence },
+              { label: "Cérebro IA", value: adaptiveBrain.finalScore },
+              { label: "Confiança IA", value: adaptiveBrain.confidence },
               { label: "Lista", value: listDecisionScore },
               { label: "Branco Duplo", value: doubleWhiteOperationalScore },
               { label: "Força Estatística", value: white3Strength },
@@ -4353,6 +4378,132 @@ export default function Home() {
             alertTarget={criticalWindowAlert.target}
             alertAction={criticalWindowAlert.action}
             alertProgress={criticalWindowAlert.progress}
+          />
+        </div>
+
+        <div className="mb-5">
+          <MarketDNA
+            flow={cockpitPanelScore}
+            pressure={adaptiveBrain.confidence}
+            rhythm={brainScore}
+            aggression={absenceScore}
+            whiteProbability={white3Strength}
+            heatItems={whiteHourlyFullRows.map((row) => ({
+              label: row.hour,
+              value: row.totalWhites,
+              detail:
+                row.hour +
+                " | brancos: " +
+                row.totalWhites +
+                " | minutos: " +
+                row.whiteMinutes.slice(0, 8).join(", "),
+            }))}
+            radarPoints={[
+              { label: "Painel", value: cockpitPanelScore },
+              { label: "Cérebro IA", value: adaptiveBrain.finalScore },
+              { label: "Confiança IA", value: adaptiveBrain.confidence },
+              { label: "Ausência", value: absenceScore },
+              { label: "Branco Duplo", value: doubleWhiteOperationalScore },
+              { label: "Histórico", value: white3Strength },
+            ]}
+          />
+        </div>
+
+        <div className="mb-5">
+          <HistoricalIntelligence
+            currentHour={whiteHourlyHistoricalComparison.currentHour}
+            currentWhites={whiteHourlyHistoricalComparison.currentWhites}
+            previousAverageWhites={
+              whiteHourlyHistoricalComparison.previousAverageWhites
+            }
+            previousMaxWhites={
+              whiteHourlyHistoricalComparison.previousMaxWhites
+            }
+            previousMinWhites={
+              whiteHourlyHistoricalComparison.previousMinWhites
+            }
+            status={whiteHourlyHistoricalComparison.status}
+            message={whiteHourlyHistoricalComparison.message}
+          />
+        </div>
+
+        <div className="mb-5">
+          <BrainPanel
+            mode={adaptiveBrain.label}
+            market={brainMarketMode}
+            score={adaptiveBrain.finalScore}
+            confidence={adaptiveBrain.confidence}
+            reasons={
+              adaptiveBrain.reasons.length > 0
+                ? adaptiveBrain.reasons
+                : analysisReasons.slice(0, 6)
+            }
+          />
+        </div>
+
+        <div className="mb-5">
+          <AuditTimeline
+            events={greenAuditPanelRows.map((row) => {
+              const auditStatus =
+                row.statusType === "green" ||
+                row.statusType === "g1" ||
+                row.statusType === "red" ||
+                row.statusType === "pending"
+                  ? row.statusType
+                  : "pending";
+
+              return {
+                id: row.key,
+                time: row.targetLabel,
+                status: auditStatus,
+                label: row.statusLabel,
+                score: row.score,
+                reason: row.reason,
+              };
+            })}
+          />
+        </div>
+
+        <div className="mb-5">
+          <WhiteTimeline
+            whites={[...recentWhiteSpins]
+              .slice(-12)
+              .reverse()
+              .map((white, index, list) => {
+                const previousWhite = list[index + 1] ?? null;
+
+                const whiteTime = new Date(white.createdAt).getTime();
+                const previousTime = previousWhite
+                  ? new Date(previousWhite.createdAt).getTime()
+                  : whiteTime;
+
+                const gapMinutes = previousWhite
+                  ? Math.max(0, Math.round((whiteTime - previousTime) / 60000))
+                  : 0;
+
+                const currentIndex = sortedBrainSpins.findIndex(
+                  (spin) => spin.id === white.id,
+                );
+
+                const previousIndex = previousWhite
+                  ? sortedBrainSpins.findIndex(
+                      (spin) => spin.id === previousWhite.id,
+                    )
+                  : currentIndex;
+
+                const spinsSincePrevious =
+                  previousWhite && currentIndex >= 0 && previousIndex >= 0
+                    ? Math.abs(currentIndex - previousIndex)
+                    : 0;
+
+                return {
+                  id: String(white.id ?? index),
+                  time: fmtTime(white.createdAt),
+                  gapMinutes,
+                  spinsSincePrevious,
+                  latest: index === 0,
+                };
+              })}
           />
         </div>
 
