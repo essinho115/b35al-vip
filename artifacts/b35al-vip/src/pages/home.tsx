@@ -4496,42 +4496,109 @@ export default function Home() {
             weights={[
               {
                 label: "Hora",
-                value: Math.round(adaptiveBrain.weights.hour * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.hour ??
+                      (stats as any)?.brainEvolution?.aiWeights?.hour ??
+                      adaptiveBrain.weights.hour * 100,
+                  ),
+                ),
               },
               {
                 label: "Minuto",
-                value: Math.round(adaptiveBrain.weights.minute * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.minute ??
+                      (stats as any)?.brainEvolution?.aiWeights?.minute ??
+                      adaptiveBrain.weights.minute * 100,
+                  ),
+                ),
               },
               {
                 label: "Ausência",
-                value: Math.round(adaptiveBrain.weights.absence * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.absence ??
+                      (stats as any)?.brainEvolution?.aiWeights?.absence ??
+                      adaptiveBrain.weights.absence * 100,
+                  ),
+                ),
               },
               {
                 label: "Pressão",
-                value: Math.round(adaptiveBrain.weights.pressure * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.pressure ??
+                      (stats as any)?.brainEvolution?.aiWeights?.pressure ??
+                      adaptiveBrain.weights.pressure * 100,
+                  ),
+                ),
               },
               {
                 label: "DNA",
-                value: Math.round(adaptiveBrain.weights.marketDNA * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.dna ??
+                      (stats as any)?.brainEvolution?.aiWeights?.dna ??
+                      adaptiveBrain.weights.marketDNA * 100,
+                  ),
+                ),
               },
               {
                 label: "Branco Duplo",
-                value: Math.round(adaptiveBrain.weights.doubleWhite * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.doubleWhite ??
+                      (stats as any)?.brainEvolution?.aiWeights?.doubleWhite ??
+                      adaptiveBrain.weights.doubleWhite * 100,
+                  ),
+                ),
               },
               {
                 label: "Pós-Branco",
-                value: Math.round(adaptiveBrain.weights.postWhite * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.postWhite ??
+                      (stats as any)?.brainEvolution?.aiWeights?.postWhite ??
+                      adaptiveBrain.weights.postWhite * 100,
+                  ),
+                ),
               },
               {
                 label: "Puxadores",
-                value: Math.round(adaptiveBrain.weights.pullers * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.pullers ??
+                      (stats as any)?.brainEvolution?.aiWeights?.pullers ??
+                      adaptiveBrain.weights.pullers * 100,
+                  ),
+                ),
               },
               {
                 label: "Histórico",
-                value: Math.round(adaptiveBrain.weights.historical * 100),
+                value: Math.round(
+                  Number(
+                    (stats as any)?.brainWeights?.history ??
+                      (stats as any)?.brainEvolution?.aiWeights?.history ??
+                      adaptiveBrain.weights.historical * 100,
+                  ),
+                ),
               },
             ]}
           />
+          <pre className="mt-4 max-h-60 overflow-auto rounded-xl bg-black/60 p-3 text-[10px] text-green-300">
+            {JSON.stringify(
+              {
+                brainWeights: (stats as any)?.brainWeights,
+                brainEvolution: (stats as any)?.brainEvolution,
+                adaptiveBrainFromApi: (stats as any)?.adaptiveBrain,
+                percentageEngine: (stats as any)?.percentageEngine,
+                statsCompleto: stats,
+              },
+              null,
+              2,
+            )}
+          </pre>
         </div>
 
         <div className="mb-5">
