@@ -4407,7 +4407,6 @@ export default function Home() {
               { label: "Confiança IA", value: adaptiveBrain.confidence },
               { label: "Lista", value: listDecisionScore },
               { label: "Branco Duplo", value: doubleWhiteOperationalScore },
-              { label: "Força Estatística", value: white3Strength },
             ]}
             alertBadge={criticalWindowAlert.badge}
             alertTitle={criticalWindowAlert.title}
@@ -4436,12 +4435,12 @@ export default function Home() {
                 row.whiteMinutes.slice(0, 8).join(", "),
             }))}
             radarPoints={[
-              { label: "Painel", value: cockpitPanelScore },
-              { label: "Cérebro IA", value: adaptiveBrain.finalScore },
-              { label: "Confiança IA", value: adaptiveBrain.confidence },
               { label: "Ausência", value: absenceScore },
+              { label: "Pressão", value: cockpitPanelScore },
               { label: "Branco Duplo", value: doubleWhiteOperationalScore },
+              { label: "Pós-Branco", value: doubleWhiteHistoricalScore },
               { label: "Histórico", value: white3Strength },
+              { label: "DNA", value: brainScore },
             ]}
           />
         </div>
