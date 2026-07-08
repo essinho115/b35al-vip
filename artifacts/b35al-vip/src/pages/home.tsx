@@ -1636,7 +1636,7 @@ export default function Home() {
           ? "OK: frontend recebeu 3000 giros"
           : loadedBrainHistoryTotal > 0
             ? "ATENCAO: frontend pediu 3000 giros, mas recebeu menos. Ver backend/API."
-            : "AGUARDANDO: historico 3000 ainda nao chegou no hook.",
+            : "AGUARDANDO: histórico 3000 ainda nao chegou no hook.",
     });
   }, [
     loadedPanelHistoryTotal,
@@ -1674,8 +1674,8 @@ export default function Home() {
    * Isso evita erro quando:
    * - a API atrasa
    * - o painel fica aberto parado
-   * - o historico vem com horario diferente
-   * - voce importa historico antigo
+   * - o histórico vem com horario diferente
+   * - voce importa histórico antigo
    */
   const lastBrainSpin =
     sortedBrainSpins.length > 0
@@ -2824,7 +2824,7 @@ export default function Home() {
     startedAt: activeGreenSignal?.startedAt
       ? fmtDateTime(activeGreenSignal.startedAt)
       : fmtDateTime(currentNow),
-    window: "ate " + String(GREEN_VALIDATION_HOUSES) + " casas",
+    window: "até " + String(GREEN_VALIDATION_HOUSES) + " casas",
     currentHouse: toNumber(activeGreenSignal?.currentHouse, 0),
     housesLeft: toNumber(
       activeGreenSignal?.housesLeft,
@@ -2842,9 +2842,9 @@ export default function Home() {
           toNumber(activeGreenSignal?.housesLeft, GREEN_VALIDATION_HOUSES),
         ) +
         " casas",
-      "Ausencia: " + String(currentAbsence) + " giros",
+      "Ausência: " + String(currentAbsence) + " giros",
       "Quadrante: " + String(activeGreenSignal?.quadrant ?? currentQuadrant),
-      "Cerebro: " + brainStatusLabel,
+      "Cérebro: " + brainStatusLabel,
       "Modo: " + brainMode,
       "Mercado: " + brainMarketMode,
       "Lista ativa: " +
@@ -2856,7 +2856,7 @@ export default function Home() {
             ":" +
             String(activeListItem.minute).padStart(2, "0")
           : "sem faixa ativa"),
-      "Puxadores pre-branco 3h: " +
+      "Puxadores pré-branco 3h: " +
         (relevantPullers.length > 0
           ? relevantPullers
               .map(
@@ -3117,7 +3117,7 @@ export default function Home() {
         whiteHit: null as any,
         pullerLabel: "aguardando",
         reason:
-          "O painel ainda nao sincronizou a hora atual para validar o alvo.",
+          "O painel ainda não sincronizou a hora atual para validar o alvo.",
       };
     }
 
@@ -3150,15 +3150,15 @@ export default function Home() {
         currentDistance > 55);
 
     let status = "AGUARDANDO";
-    let stage = "aguardando horario";
-    let currentHouse = "pre-sinal";
+    let stage = "aguardando horário";
+    let currentHouse = "pré-sinal";
     let result = "sem resultado ainda";
 
     if (whiteHit) {
       status = "GREEN BRANCO";
       stage = whiteHit.id === g0?.id ? "bateu no G0" : "bateu no G1";
       currentHouse = whiteHit.id === g0?.id ? "G0" : "G1";
-      result = "branco confirmado as " + fmtTime(whiteHit.createdAt);
+      result = "branco confirmado às " + fmtTime(whiteHit.createdAt);
     } else if (
       validationSpins.length === 0 &&
       activeListItem.status === "ativo agora"
@@ -3187,15 +3187,15 @@ export default function Home() {
         String(g1?.number ?? "—");
     } else if (targetPassed && !whiteHit) {
       status = "RED";
-      stage = "horario passou";
+      stage = "horário passou";
       currentHouse = "fechado";
-      result = "nao confirmou branco na janela";
+      result = "não confirmou branco na janela";
     } else if (
       activeListItem.status === "próximo" ||
       activeListItem.status === "proximo"
     ) {
       status = "PRÓXIMO";
-      stage = "pre-sinal";
+      stage = "pré-sinal";
       currentHouse = "aguardando";
       result = "faltam " + String(activeListItem.distance) + " min";
     }
@@ -3219,7 +3219,7 @@ export default function Home() {
     const reason = [
       "Lista B35AL " + activeListItem.status,
       "Alvo " + target,
-      "Cerebro " + brainStatusLabel,
+      "Cérebro " + brainStatusLabel,
       "Modo " + brainMode,
       "Mercado " + brainMarketMode,
       "Puxadores " + pullerLabel,
@@ -3283,10 +3283,10 @@ export default function Home() {
         confidence: 0,
         lastWhiteTime: "—",
         puller: "sem puxador",
-        decision: "aguardando novo branco para ativar o DNA pos-branco",
+        decision: "aguardando novo branco para ativar o DNA pós-branco",
         reasons: [
-          "Nenhum branco recente encontrado no historico ao vivo.",
-          "O DNA do Branco Duplo so ativa apos um branco real.",
+          "Nenhum branco recente encontrado no Histórico ao vivo.",
+          "O DNA do Branco Duplo so ativa após um branco real.",
         ],
       };
     }
@@ -3367,11 +3367,11 @@ export default function Home() {
     );
 
     const baseReasons = [
-      "Ultimo branco: " + lastWhiteTime,
+      "Último branco: " + lastWhiteTime,
       "Puxador: " + finalPullerLabel,
-      "Puxadores pre-branco 3h: " + basePullersText,
-      "Cerebro: " + brainStatusLabel + " | " + String(brainScore) + "/100",
-      "Confianca: " + String(confidence) + "/100",
+      "Puxadores pré-branco 3h: " + basePullersText,
+      "Cérebro: " + brainStatusLabel + " | " + String(brainScore) + "/100",
+      "Confiança: " + String(confidence) + "/100",
       "Mercado: " + brainMarketMode,
     ];
 
@@ -3385,7 +3385,7 @@ export default function Home() {
 
       const greenStatus = isImmediateDouble
         ? "GREEN BRANCO DUPLO"
-        : "GREEN RETORNO ATE 4 CASAS";
+        : "GREEN RETORNO ATÉ 4 CASAS";
 
       const greenHouse = isImmediateDouble
         ? "1/4"
@@ -3398,7 +3398,7 @@ export default function Home() {
         resultStatus: greenStatus,
         title: isImmediateDouble
           ? "Branco duplo imediato confirmado"
-          : "Retorno do branco confirmado ate 4 casas",
+          : "Retorno do branco confirmado até 4 casas",
         house: greenHouse,
         score: 100,
         operationalScore: 100,
@@ -3408,12 +3408,12 @@ export default function Home() {
         puller: finalPullerLabel,
         decision: isImmediateDouble
           ? "O branco confirmou duplo imediato. Nova janela aberta a partir deste branco."
-          : "O branco retornou dentro da janela de ate 4 casas. Nova janela aberta a partir deste branco.",
+          : "O branco retornou dentro da janela de até 4 casas. Nova janela aberta a partir deste branco.",
         reasons: [
           ...baseReasons,
           "Resultado operacional: " + greenStatus,
           "Confirmou na casa: " + greenHouse,
-          "Nova janela pos-branco aberta a partir do branco das " +
+          "Nova janela pós-branco aberta a partir do branco das " +
             lastWhiteTime +
             ".",
         ],
@@ -3423,9 +3423,9 @@ export default function Home() {
     if (housesAfterWhite > 4) {
       return {
         active: false,
-        status: "RED POS-BRANCO",
+        status: "RED PÓS-BRANCO",
         readingStatus: "CICLO ENCERRADO",
-        resultStatus: "RED POS-BRANCO",
+        resultStatus: "RED PÓS-BRANCO",
         title: "Janela 4/4 encerrada sem novo branco",
         house: "4/4+",
         score: 0,
@@ -3435,13 +3435,13 @@ export default function Home() {
         lastWhiteTime,
         puller: finalPullerLabel,
         decision:
-          "Ciclo encerrado. Passou de 4 casas sem novo branco. Nao perseguir mais este branco.",
+          "Ciclo encerrado. Passou de 4 casas sem novo branco. Não perseguir mais este branco.",
         reasons: [
           ...baseReasons,
-          "Casa pos-branco: 4/4+",
-          "Resultado operacional: RED POS-BRANCO",
+          "Casa pós-branco: 4/4+",
+          "Resultado operacional: RED PÓS-BRANCO",
           "Score operacional atual: 0/100",
-          "Score historico antes do fechamento: " +
+          "Score histórico antes do fechamento: " +
             String(historicalScore) +
             "/100",
           "Aguardar novo branco ou novo sinal independente da Lista B35AL.",
@@ -3452,8 +3452,8 @@ export default function Home() {
     if (housesAfterWhite === 0) {
       return {
         active: true,
-        status: "JANELA POS-BRANCO ABERTA",
-        readingStatus: "JANELA POS-BRANCO ABERTA",
+        status: "JANELA PÓS-BRANCO ABERTA",
+        readingStatus: "JANELA PÓS-BRANCO ABERTA",
         resultStatus: "AGUARDANDO",
         title: "Branco acabou de sair",
         house: "0/4",
@@ -3464,12 +3464,12 @@ export default function Home() {
         lastWhiteTime,
         puller: finalPullerLabel,
         decision:
-          "Novo branco abriu uma janela pos-branco. Aguardar casas 1 a 4 para validar branco duplo ou retorno.",
+          "Novo branco abriu uma janela pÓs-branco. Aguardar casas 1 a 4 para validar branco duplo ou retorno.",
         reasons: [
           ...baseReasons,
-          "Casa pos-branco: 0/4",
+          "Casa pós-branco: 0/4",
           "Resultado operacional: aguardando formar casas.",
-          "Score historico da confluencia: " + String(historicalScore) + "/100",
+          "Score Histórico da confluência: " + String(historicalScore) + "/100",
         ],
       };
     }
@@ -3502,26 +3502,26 @@ export default function Home() {
       operationalScore >= 58 && confidence >= 55 && hasRelevantPuller;
 
     const status = hasStrongConfluence
-      ? "SINAL ATIVO - CONFLUENCIA FORTE"
+      ? "SINAL ATIVO - CONFLUÊNCIA FORTE"
       : hasMediumConfluence
         ? "OBSERVA FORTE"
-        : "AGUARDANDO BRANCO ATE 4/4";
+        : "AGUARDANDO BRANCO ATÉ 4/4";
 
     const title = hasStrongConfluence
       ? "DNA forte, mas ainda aguardando branco"
       : hasMediumConfluence
         ? "Confluencia parcial na janela"
-        : "Janela pos-branco ativa";
+        : "Janela pós-branco ativa";
 
     return {
       active: true,
       status,
       readingStatus: hasStrongConfluence
-        ? "CONFLUENCIA FORTE"
+        ? "CONFLUÊNCIA FORTE"
         : hasMediumConfluence
           ? "OBSERVA FORTE"
           : "JANELA ATIVA",
-      resultStatus: "AGUARDANDO BRANCO ATE 4/4",
+      resultStatus: "AGUARDANDO BRANCO ATÉ 4/4",
       title,
       house: String(housesAfterWhite) + "/4",
       score: operationalScore,
@@ -3531,16 +3531,16 @@ export default function Home() {
       lastWhiteTime,
       puller: finalPullerLabel,
       decision:
-        "Janela pos-branco ativa. Restam " +
+        "Janela pós-branco ativa. Restam " +
         String(remainingHouses) +
-        " casas para confirmar branco duplo ou retorno. Se passar de 4 casas, vira RED POS-BRANCO.",
+        " casas para confirmar branco duplo ou retorno. Se passar de 4 casas, vira RED PÓS-BRANCO.",
       reasons: [
         ...baseReasons,
-        "Casa pos-branco: " + String(housesAfterWhite) + "/4",
+        "Casa pós-branco: " + String(housesAfterWhite) + "/4",
         "Restam " + String(remainingHouses) + " casas para fechar a janela.",
         "Score operacional atual: " + String(operationalScore) + "/100",
-        "Score historico da confluencia: " + String(historicalScore) + "/100",
-        "Resultado operacional: aguardando branco ate 4/4.",
+        "Score Histórico da confluência: " + String(historicalScore) + "/100",
+        "Resultado operacional: aguardando branco até 4/4.",
       ],
     };
   })();
@@ -3558,7 +3558,7 @@ export default function Home() {
   /**
    * BASE DE MELHORES HORARIOS OPERACIONAIS
    *
-   * Essa leitura nao olha somente quantidade de branco.
+   * Essa leitura não olha somente quantidade de branco.
    * Ela cruza:
    * - amostra da hora
    * - frequencia de branco
@@ -3818,7 +3818,7 @@ export default function Home() {
           : status === "BOM"
             ? "boa janela, exigir confluencia"
             : status === "ATENCAO"
-              ? "observar sem forcar entrada"
+              ? "observar sem forçar entrada"
               : status === "AMOSTRA BAIXA"
                 ? "pouca amostra"
                 : "evitar operacao";
@@ -4012,24 +4012,24 @@ export default function Home() {
     currentAbsence > averageGap
       ? "Ausencia acima da media: " +
         String(currentAbsence) +
-        " giros contra media " +
+        " giros contra média " +
         averageGap.toFixed(1)
       : "Ausencia ainda controlada: " +
         String(currentAbsence) +
-        " giros contra media " +
+        " giros contra média " +
         averageGap.toFixed(1),
     relevantPullers.length > 0
-      ? "Puxadores pre-branco 3h: " +
+      ? "Puxadores pré-branco 3h: " +
         relevantPullers
           .slice(0, 4)
           .map((item) => String(item.number) + " (" + String(item.count) + "x)")
           .join(", ")
       : "Nenhuma pedra antecedeu o branco 2x ou mais nas ultimas 3h",
-    "Cerebro: " +
+    "Cérebro: " +
       brainStatusLabel +
       " | " +
       String(brainScore) +
-      "/100 | confianca " +
+      "/100 | confiança " +
       String(brainConfidence) +
       "/100",
     "Sinal B35AL: " +
@@ -4044,7 +4044,7 @@ export default function Home() {
       doubleWhiteDNA.house +
       " | operacional " +
       String(doubleWhiteOperationalScore) +
-      "/100 | historico " +
+      "/100 | Histórico " +
       String(doubleWhiteHistoricalScore) +
       "/100",
     "Modo de mercado: " + brainMarketMode,
@@ -4052,7 +4052,7 @@ export default function Home() {
       String(currentHour ?? "—") +
       "h em leitura: " +
       hourTemperature,
-    "Proxima hora " + String(nextHour ?? "—") + "h: " + nextHourProgression,
+    "Próxima hora " + String(nextHour ?? "—") + "h: " + nextHourProgression,
     "Minuto atual " +
       String(currentMinute ?? "—") +
       " em leitura: " +
@@ -5454,7 +5454,7 @@ export default function Home() {
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                       <div>
                         <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-green-300">
-                          Verde ativo em validacao
+                          Verde ativo em validação
                         </div>
 
                         <div className="mt-1 text-2xl font-black font-mono text-green-300">
@@ -5499,7 +5499,7 @@ export default function Home() {
                   <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
                     <div>
                       <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-blue-300">
-                        Cerebro Adaptativo
+                        Cérebro Adaptativo
                       </div>
 
                       <div className="mt-1 text-2xl font-black font-mono text-white uppercase">
@@ -5515,23 +5515,23 @@ export default function Home() {
 
                       <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
                         {brainShouldHold
-                          ? "O cerebro esta segurando porque a confirmacao recente ainda esta fraca."
+                          ? "O cérebro está segurando porque a confirmação recente ainda está fraca."
                           : brainShouldRelaxRules
-                            ? "O cerebro autorizou flexibilizar porque o mercado mudou e existe confluencia adaptativa."
-                            : "O cerebro esta influenciando o semaforo sem soltar verde falso."}
+                            ? "O cérebro autorizou flexibilizar porque o mercado mudou e existe confluência adaptativa."
+                            : "O cérebro está influenciando o semáforo sem soltar verde falso."}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
                       <PremiumMiniCard
-                        label="Cerebro"
+                        label="Cérebro"
                         value={String(brainScore) + "/100"}
                         detail="leitura adaptativa"
                         accent={brainAccent as any}
                       />
 
                       <PremiumMiniCard
-                        label="Confianca"
+                        label="Confiança"
                         value={String(brainConfidence) + "/100"}
                         detail="seguranca da leitura"
                         accent="blue"
@@ -5658,7 +5658,7 @@ export default function Home() {
                         <span className="text-white">
                           {doubleWhiteDNA.lastWhiteTime}
                         </span>{" "}
-                        • Casa pos-branco:{" "}
+                        • Casa pós-branco:{" "}
                         <span className="text-yellow-300">
                           {doubleWhiteDNA.house}
                         </span>{" "}
@@ -5670,9 +5670,9 @@ export default function Home() {
                       </div>
 
                       <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
-                        Analisa branco duplo imediato e retorno ate 4 casas,
-                        usando historico 3000, ultimos 300 giros, puxadores 3h,
-                        Lista B35AL, Calculadora e Cerebro Adaptativo.
+                        Analisa branco duplo imediato e retorno até 4 casas,
+                        usando Histórico 3000, últimos 300 giros, puxadores 3h,
+                        Lista B35AL, Calculadora e Cérebro Adaptativo.
                       </div>
                     </div>
 
@@ -5690,9 +5690,9 @@ export default function Home() {
                       />
 
                       <PremiumMiniCard
-                        label="Confianca"
+                        label="Confiança"
                         value={String(doubleWhiteDNA.confidence) + "/100"}
-                        detail="forca do cerebro"
+                        detail="força do cérebro"
                         accent={
                           doubleWhiteDNA.confidence >= 70
                             ? "green"
@@ -5705,7 +5705,7 @@ export default function Home() {
                       <PremiumMiniCard
                         label="Casa"
                         value={doubleWhiteDNA.house}
-                        detail="janela ate 4 casas"
+                        detail="janela até 4 casas"
                         accent="blue"
                       />
 
@@ -5767,7 +5767,7 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Modo cerebro"
+                  label="Modo cérebro"
                   value={brainMode}
                   detail={brainStatusLabel}
                   accent={brainAccent as any}
@@ -5776,7 +5776,7 @@ export default function Home() {
                 <PremiumMiniCard
                   label="Mercado"
                   value={brainMarketMode}
-                  detail={String(brainConfidence) + "/100 confianca"}
+                  detail={String(brainConfidence) + "/100 confiança"}
                   accent="blue"
                 />
 
@@ -5826,7 +5826,7 @@ export default function Home() {
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
                       ? "3000 carregado"
                       : loadedBrainHistoryTotal > 0
-                        ? "base 3000 em formacao | faltam " +
+                        ? "base 3000 em formação | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -5834,7 +5834,7 @@ export default function Home() {
                                 loadedBrainHistoryTotal,
                             ),
                           )
-                        : "aguardando historico"
+                        : "aguardando Histórico"
                   }
                   accent={
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
@@ -6201,7 +6201,7 @@ export default function Home() {
                 : "border-transparent text-muted-foreground hover:text-foreground")
             }
           >
-            <Diamond className="h-4 w-4" /> Cerebro B35AL
+            <Diamond className="h-4 w-4" /> Cérebro B35AL
           </button>
 
           <button
@@ -6213,7 +6213,8 @@ export default function Home() {
                 : "border-transparent text-muted-foreground hover:text-foreground")
             }
           >
-            <Eye className="h-4 w-4" /> Historico 3000
+            <Eye className="h-4 w-4" />
+            Histórico 3000
           </button>
 
           <button
@@ -6327,7 +6328,7 @@ export default function Home() {
               <Card className="border-blue-500/20 bg-gradient-to-br from-[#071018] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(59,130,246,0.10)] rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-blue-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-blue-300 font-mono flex items-center justify-between">
-                    <span>Cerebro Adaptativo - Influencia no Semaforo</span>
+                    <span>Cérebro Adaptativo - Influencia no Semaforo</span>
                     <span className="text-[10px] text-muted-foreground">
                       {brainStatusLabel}
                     </span>
@@ -6337,14 +6338,14 @@ export default function Home() {
                 <CardContent className="p-4">
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <PremiumMiniCard
-                      label="Cerebro"
+                      label="Cérebro"
                       value={String(brainScore) + "/100"}
                       detail={brainMode}
                       accent={brainAccent as any}
                     />
 
                     <PremiumMiniCard
-                      label="Confianca"
+                      label="Confiança"
                       value={String(brainConfidence) + "/100"}
                       detail="seguranca"
                       accent="blue"
@@ -6542,7 +6543,7 @@ export default function Home() {
               <Card className="border-yellow-500/20 bg-gradient-to-br from-[#0d0d0f] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(234,179,8,0.08)] rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
-                    <span>Historico Ao Vivo - Ultimos 300 Giros</span>
+                    <span>Histórico Ao Vivo - Ultimos 300 Giros</span>
                     <span className="text-[10px] text-muted-foreground">
                       numero • hora:minuto:segundo • minuto
                     </span>
@@ -6629,7 +6630,7 @@ export default function Home() {
               <Card className="border-border bg-card shadow-sm rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                    Branco em ate 3 Casas
+                    Branco em até 3 Casas
                   </CardTitle>
                 </CardHeader>
 
@@ -6691,7 +6692,7 @@ export default function Home() {
                   </div>
 
                   <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
-                    Leitura estatistica descritiva da janela Casa 0, Casa +1 e
+                    Leitura estatística descritiva da janela Casa 0, Casa +1 e
                     Casa +2.
                   </p>
                 </CardContent>
@@ -6700,7 +6701,7 @@ export default function Home() {
               <Card className="border-white/20 bg-white/[0.06] shadow-sm rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-white font-mono">
-                    DNA Pos-Branco ate 4 Casas
+                    DNA Pós-Branco até 4 Casas
                   </CardTitle>
                 </CardHeader>
 
@@ -6716,7 +6717,7 @@ export default function Home() {
                     <PremiumMiniCard
                       label="Casa"
                       value={doubleWhiteDNA.house}
-                      detail="janela pos-branco"
+                      detail="janela pós-branco"
                       accent="blue"
                     />
 
@@ -6728,9 +6729,9 @@ export default function Home() {
                     />
 
                     <PremiumMiniCard
-                      label="Confianca"
+                      label="Confiança"
                       value={String(doubleWhiteDNA.confidence) + "/100"}
-                      detail="cerebro"
+                      detail="cérebro"
                       accent={
                         doubleWhiteDNA.confidence >= 70
                           ? "green"
@@ -6808,12 +6809,12 @@ export default function Home() {
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
-                  Proxima Janela
+                  Próxima Janela
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  A lista usa a base historica para marcar zonas quentes. A
-                  forca final so e liberada quando o mercado ao vivo confirma.
+                  A lista usa a base histórica para marcar zonas quentes. A
+                  força final só é liberada quando o mercado ao vivo confirma.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
@@ -6825,7 +6826,7 @@ export default function Home() {
                   />
 
                   <PremiumMiniCard
-                    label="Proxima hora"
+                    label="Próxima hora"
                     value={String(nextHour ?? "-") + "h"}
                     detail={nextHourProgression}
                     accent="gold"
@@ -6913,7 +6914,7 @@ export default function Home() {
                       <div className="mt-4 grid grid-cols-3 gap-2">
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
                           <div className="text-[8px] text-muted-foreground font-mono uppercase">
-                            Historico
+                            Histórico
                           </div>
                           <div className="text-sm font-black font-mono">
                             {item.historicalStrength}
@@ -6943,7 +6944,7 @@ export default function Home() {
 
                   {!listMinutes.length && (
                     <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
-                      LISTA AINDA SEM DADOS. AGUARDANDO HISTORICO OU ESTATISTICA
+                      LISTA AINDA SEM DADOS. AGUARDANDO HISTÓRICO OU ESTATÍSTICA
                       POR MINUTO.
                     </div>
                   )}
@@ -6960,18 +6961,18 @@ export default function Home() {
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
-                  Progressao Automatica
+                  Progressão Automatica
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  A calculadora usa o historico ao vivo, os brancos recentes, a
-                  Lista B35AL e os puxadores pre-branco das ultimas 3h para
+                  A calculadora usa o histórico ao vivo, os brancos recentes, a
+                  Lista B35AL e os puxadores pré-branco das últimas 3h para
                   gerar minutos-alvo.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   <PremiumMiniCard
-                    label="Calculos gerados"
+                    label="Cálculos gerados"
                     value={fmtNumber(whiteCalculatorRows.length)}
                     detail="lista interna sem duplicar"
                     accent="gold"
@@ -6980,12 +6981,12 @@ export default function Home() {
                   <PremiumMiniCard
                     label="Brancos 3h"
                     value={fmtNumber(recentWhiteSpins.length)}
-                    detail="base da progressao"
+                    detail="base da progressão"
                     accent="white"
                   />
 
                   <PremiumMiniCard
-                    label="Cerebro"
+                    label="Cérebro"
                     value={String(brainScore) + "/100"}
                     detail={brainStatusLabel}
                     accent={brainAccent as any}
@@ -7016,9 +7017,9 @@ export default function Home() {
                     </div>
 
                     <div>
-                      <span className="text-white">3.</span> DNA pos-branco:
-                      branco duplo ou retorno ate 4 casas so confirma com
-                      puxador + cerebro + confluencia.
+                      <span className="text-white">3.</span> DNA pós-branco:
+                      branco duplo ou retorno até 4 casas só confirma com
+                      puxador + cérebro + confluência.
                     </div>
                   </div>
                 </div>
@@ -7120,7 +7121,7 @@ export default function Home() {
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
                   <span>Lista gerada pela Calculadora</span>
                   <span className="text-yellow-300">
-                    Progressao + Lista + Puxador + Cerebro
+                    Progressão + Lista + Puxador + Cérebro
                   </span>
                 </CardTitle>
               </CardHeader>
@@ -7211,7 +7212,7 @@ export default function Home() {
 
                   {!whiteCalculatorRows.length && (
                     <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
-                      CALCULADORA AGUARDANDO DADOS. E NECESSARIO HISTORICO AO
+                      CALCULADORA AGUARDANDO DADOS. E NECESSARIO HISTÓRICO AO
                       VIVO COM BRANCOS, PEDRA ANTES E PEDRA DEPOIS PARA GERAR A
                       LISTA.
                     </div>
@@ -7794,7 +7795,7 @@ export default function Home() {
               <CardContent className="p-4 flex flex-col gap-3">
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Fixos do mentor: 8, 11, 2 e 3. Eles ficam sempre monitorados,
-                  mas precisam aparecer como pedra pre-branco para ganhar forca
+                  mas precisam aparecer como pedra pré-branco para ganhar força
                   real.
                 </p>
 
@@ -7860,7 +7861,7 @@ export default function Home() {
             <Card className="xl:col-span-5 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
               <CardContent className="p-5">
                 <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
-                  Cerebro B35AL
+                  Cérebro B35AL
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
@@ -7868,8 +7869,8 @@ export default function Home() {
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  O cerebro cruza Lista B35AL, horario atual, progressao para a
-                  proxima hora, historico, mercado ao vivo, puxadores, auditoria
+                  O cérebro cruza Lista B35AL, horário atual, progressão para a
+                  próxima hora, histórico, mercado ao vivo, puxadores, auditoria
                   verde e DNA do Branco Duplo.
                 </p>
 
@@ -7877,7 +7878,7 @@ export default function Home() {
                   <PremiumMiniCard
                     label="Score final"
                     value={String(panelScore) + "/100"}
-                    detail="semaforo com inteligencia"
+                    detail="semáforo com inteligência"
                     accent={
                       panelScore >= 75
                         ? "green"
@@ -7914,7 +7915,7 @@ export default function Home() {
             <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Explicacao do Cerebro Adaptativo
+                  Explicação do Cérebro Adaptativo
                 </CardTitle>
               </CardHeader>
 
@@ -7944,7 +7945,7 @@ export default function Home() {
 
               <CardContent className="p-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                 <PremiumMiniCard
-                  label="Cerebro recebido"
+                  label="Cérebro recebido"
                   value={
                     fmtNumber(loadedBrainHistoryTotal) +
                     " / " +
@@ -7990,7 +7991,7 @@ export default function Home() {
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
                       ? "3000 carregado"
                       : loadedBrainHistoryTotal > 0
-                        ? "base 3000 em formacao | faltam " +
+                        ? "base 3000 em formação | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -7998,7 +7999,7 @@ export default function Home() {
                                 loadedBrainHistoryTotal,
                             ),
                           )
-                        : "aguardando historico"
+                        : "aguardando histórico"
                   }
                   accent={
                     loadedBrainHistoryTotal >= LIVE_BRAIN_HISTORY_LIMIT
@@ -8079,7 +8080,7 @@ export default function Home() {
               <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between gap-3">
                   <span>
-                    Historico 3000 - hora completa, quadrante e horario
+                    Histórico 3000 - hora completa, quadrante e horario
                   </span>
 
                   <span className="text-yellow-300">
@@ -8102,7 +8103,7 @@ export default function Home() {
                   <div className="h-[650px] overflow-y-auto custom-scrollbar">
                     {loadingHistory && historyRows.length === 0 && (
                       <div className="p-8 text-center text-xs text-muted-foreground font-mono">
-                        CARREGANDO HISTORICO...
+                        CARREGANDO HISTÓRICO...
                       </div>
                     )}
 
@@ -8151,7 +8152,7 @@ export default function Home() {
                     {!loadingHistory && historyRows.length === 0 && (
                       <div className="p-8 text-center text-xs text-muted-foreground font-mono">
                         NENHUM GIRO ENCONTRADO. CONECTE O PAINEL OU IMPORTE UM
-                        HISTORICO.
+                        HISTÓRICO.
                       </div>
                     )}
 
@@ -8176,13 +8177,13 @@ export default function Home() {
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-green-300 via-white to-yellow-100 bg-clip-text text-transparent">
-                  Validacao +{GREEN_VALIDATION_HOUSES}
+                  Validação +{GREEN_VALIDATION_HOUSES}
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Toda forca verde deve ser validada em ate{" "}
-                  {GREEN_VALIDATION_HOUSES} casas. Se nao bater branco dentro da
-                  janela, registra como verde nao confirmou.
+                  Toda força verde deve ser validada em até{" "}
+                  {GREEN_VALIDATION_HOUSES} casas. Se não bater branco dentro da
+                  janela, registra como verde não confirmou.
                 </p>
 
                 <div className="mt-5 grid grid-cols-1 gap-3">
@@ -8217,7 +8218,7 @@ export default function Home() {
             <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
-                  <span>Historico de verdes</span>
+                  <span>Histórico de verdes</span>
                   <span className="text-green-300">
                     janela: +{GREEN_VALIDATION_HOUSES} casas
                   </span>
@@ -8253,7 +8254,7 @@ export default function Home() {
                           >
                             {row.confirmed
                               ? "verde confirmou"
-                              : "verde nao confirmou"}
+                              : "verde não confirmou"}
                           </Badge>
                         </div>
 
@@ -8298,10 +8299,10 @@ export default function Home() {
                       Auditoria pronta
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-                      Ainda nao existe historico salvo de verdes confirmados ou
-                      nao confirmados. Quando o verde ativar, esta tela mostra a
+                      Ainda não existe histórico salvo de verdes confirmados ou
+                      não confirmados. Quando o verde ativar, esta tela mostra a
                       casa atual, as casas restantes e depois registra se
-                      confirmou ou nao confirmou.
+                      confirmou ou não confirmou.
                     </p>
                   </div>
                 )}
