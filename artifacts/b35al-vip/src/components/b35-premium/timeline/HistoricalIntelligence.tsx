@@ -1,135 +1,102 @@
-export type HistoricalHourStat = {
-  /** Hora no formato "14h" */
-  hour: string;
-  totalWhites: number;
-  /** % de brancos nessa hora sobre o total (0-100) */
-  sharePct?: number | null;
-  averageGapMinutes?: number | null;
-  status?: "quente" | "normal" | "fria" | "sem-dados";
-};
+import React from "react";
 
-export type HistoricalInsight = {
-  id: string | number;
-  text: string;
-  tone?: "positive" | "negative" | "neutral";
-};
+export type HistoricalStatus = "atrasada" | "aquecida" | "normal" | "sem-base";
 
-export type HistoricalIntelligenceProps = {
-  /** Estatísticas por hora (0h-23h ou apenas as relevantes) */
-  hours: HistoricalHourStat[];
-  /** Insights em texto livre gerados pela camada de análise */
-  insights?: HistoricalInsight[];
-  /** Hora atual no formato "14h" para destaque */
-  currentHour?: string | null;
-  title?: string;
-  emptyMessage?: string;
-  className?: string;
-};
-
-const statusStyles: Record<
-  NonNullable<HistoricalHourStat["status"]>,
-  { chip: string; label: string }
-> = {
-  quente: { chip: "bg-emerald-500/15 text-emerald-300", label: "Quente" },
-  normal: { chip: "bg-zinc-700/40 text-zinc-300", label: "Normal" },
-  fria: { chip: "bg-sky-500/15 text-sky-300", label: "Fria" },
-  "sem-dados": { chip: "bg-zinc-800/60 text-zinc-500", label: "Sem dados" },
-};
-
-const insightTones: Record<NonNullable<HistoricalInsight["tone"]>, string> = {
-  positive: "border-emerald-500/30 bg-emerald-500/5 text-emerald-200",
-  negative: "border-red-500/30 bg-red-500/5 text-red-200",
-  neutral: "border-zinc-700/60 bg-zinc-900/40 text-zinc-300",
-};
+export interface HistoricalIntelligenceProps {
+  currentHour?: string;
+  currentWhites?: number;
+  previousAverageWhites?: number;
+  previousMaxWhites?: number;
+  previousMinWhites?: number;
+  status?: HistoricalStatus;
+  message?: string;
+}
 
 export function HistoricalIntelligence({
-  hours,
-  insights = [],
-  currentHour = null,
-  title = "Inteligência histórica",
-  emptyMessage = "Sem histórico suficiente para análise.",
-  className,
+  currentHour = "—",
+  currentWhites = 0,
+  previousAverageWhites = 0,
+  previousMaxWhites = 0,
+  previousMinWhites = 0,
+  status = "sem-base",
+  message = "Sem base histórica suficiente.",
 }: HistoricalIntelligenceProps) {
-  const withData = hours.filter((h) => h.totalWhites > 0);
-  const maxWhites = withData.reduce(
-    (max, h) => Math.max(max, h.totalWhites),
-    0,
+  const statusClass =
+    status === "aquecida"
+      ? "border-green-500/30 bg-green-500/10 text-green-300"
+      : status === "atrasada"
+        ? "border-yellow-500/30 bg-yellow-500/10 text-yellow-300"
+        : status === "normal"
+          ? "border-blue-500/30 bg-blue-500/10 text-blue-300"
+          : "border-white/10 bg-white/[0.04] text-zinc-300";
+
+  const maxBar = Math.max(
+    currentWhites,
+    previousAverageWhites,
+    previousMaxWhites,
+    1,
   );
 
   return (
-    <div
-      className={`flex flex-col gap-4 rounded-2xl border border-zinc-700/60 bg-zinc-900/60 p-4 ${className ?? ""}`}
-      data-testid="panel-historical-intelligence"
-    >
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-300">
-          {title}
-        </h3>
-        <span className="text-xs tabular-nums text-zinc-400">
-          {withData.length > 0 ? `${withData.length} horas com brancos` : ""}
-        </span>
+    <div className={`rounded-3xl border p-5 ${statusClass}`}>
+      <div className="text-xs uppercase tracking-[0.25em] text-zinc-400">
+        Inteligência Histórica
       </div>
 
-      {hours.length === 0 ? (
-        <p className="text-sm text-zinc-500">{emptyMessage}</p>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {hours.map((hourStat) => {
-            const status = hourStat.status ?? "sem-dados";
-            const style = statusStyles[status];
-            const barPct =
-              maxWhites > 0 ? (hourStat.totalWhites / maxWhites) * 100 : 0;
-            const isCurrent = currentHour != null && hourStat.hour === currentHour;
-            return (
-              <div
-                key={hourStat.hour}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 ${
-                  isCurrent ? "bg-emerald-500/10 ring-1 ring-emerald-500/40" : ""
-                }`}
-              >
-                <span className="w-9 shrink-0 text-xs font-medium tabular-nums text-zinc-300">
-                  {hourStat.hour}
-                </span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                  <div
-                    className="h-full rounded-full bg-emerald-500/70"
-                    style={{ width: `${barPct}%` }}
-                  />
-                </div>
-                <span className="w-8 shrink-0 text-right text-xs tabular-nums text-zinc-300">
-                  {hourStat.totalWhites}
-                </span>
-                {hourStat.sharePct != null ? (
-                  <span className="w-12 shrink-0 text-right text-xs tabular-nums text-zinc-500">
-                    {hourStat.sharePct.toFixed(1)}%
-                  </span>
-                ) : null}
-                <span
-                  className={`w-20 shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-medium ${style.chip}`}
-                >
-                  {style.label}
-                </span>
-              </div>
-            );
-          })}
+      <div className="mt-3 flex items-end justify-between gap-4">
+        <div>
+          <div className="text-sm text-zinc-400">Hora atual</div>
+          <div className="text-4xl font-black text-white">{currentHour}</div>
         </div>
-      )}
 
-      {insights.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-            Insights
-          </h4>
-          {insights.map((insight) => (
-            <p
-              key={insight.id}
-              className={`rounded-lg border px-3 py-2 text-xs ${insightTones[insight.tone ?? "neutral"]}`}
-            >
-              {insight.text}
-            </p>
-          ))}
+        <div className="text-right">
+          <div className="text-sm text-zinc-400">Brancos agora</div>
+          <div className="text-4xl font-black text-yellow-300">
+            {currentWhites}
+          </div>
         </div>
-      ) : null}
+      </div>
+
+      <p className="mt-4 text-sm leading-relaxed text-zinc-300">{message}</p>
+
+      <div className="mt-5 grid gap-3">
+        <Bar label="Atual" value={currentWhites} max={maxBar} />
+        <Bar
+          label="Média anterior"
+          value={previousAverageWhites}
+          max={maxBar}
+        />
+        <Bar label="Máximo anterior" value={previousMaxWhites} max={maxBar} />
+        <Bar label="Mínimo anterior" value={previousMinWhites} max={maxBar} />
+      </div>
+    </div>
+  );
+}
+
+function Bar({
+  label,
+  value,
+  max,
+}: {
+  label: string;
+  value: number;
+  max: number;
+}) {
+  const width = Math.max(4, Math.min(100, (value / max) * 100));
+
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs">
+        <span className="text-zinc-300">{label}</span>
+        <span className="font-bold text-white">{value.toFixed(1)}</span>
+      </div>
+
+      <div className="h-2 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-yellow-400 transition-all duration-500"
+          style={{ width: `${width}%` }}
+        />
+      </div>
     </div>
   );
 }

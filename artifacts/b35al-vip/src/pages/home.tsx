@@ -1,3 +1,4 @@
+import { CockpitPremium } from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   useGetVipStatus,
@@ -304,8 +305,7 @@ function buildWhiteHourlyBrain(history: any[]): WhiteHourlyBrainSummary {
         .filter((gap) => Number.isFinite(gap));
 
       const totalWhitesInHour = dates.length;
-      const lastWhiteDate =
-        dates.length > 0 ? dates[dates.length - 1] : null;
+      const lastWhiteDate = dates.length > 0 ? dates[dates.length - 1] : null;
 
       const averageGapMinutes =
         gaps.length > 0
@@ -939,10 +939,7 @@ function isWhiteResult(spin?: any | null) {
   );
 
   return (
-    number === 0 ||
-    color === "white" ||
-    color === "branco" ||
-    color === "0"
+    number === 0 || color === "white" || color === "branco" || color === "0"
   );
 }
 
@@ -1362,7 +1359,7 @@ export default function Home() {
 
     return [];
   };
-  
+
   const handleImport = () => {
     try {
       const records = JSON.parse(importJson);
@@ -1532,7 +1529,10 @@ export default function Home() {
   }, [spins]);
 
   const brainHistory = useMemo(() => {
-    return normalizeVipSpinRows(historySpins).slice(0, LIVE_BRAIN_HISTORY_LIMIT);
+    return normalizeVipSpinRows(historySpins).slice(
+      0,
+      LIVE_BRAIN_HISTORY_LIMIT,
+    );
   }, [historySpins]);
 
   const displayHistory = liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
@@ -4310,6 +4310,45 @@ export default function Home() {
             </div>
           </div>
         </header>
+
+        <div className="mb-5">
+          <CockpitPremium
+            targetTime={cockpitNextTarget?.targetTime ?? "—"}
+            targetScore={cockpitNextTarget?.score ?? cockpitPanelScore}
+            targetStatus={
+              cockpitNextTarget?.forceLabel ?? cockpitDecision.badge
+            }
+            distanceLabel={
+              cockpitNextTarget
+                ? cockpitNextTarget.distance <= 0
+                  ? "agora"
+                  : `${cockpitNextTarget.distance} min`
+                : "sem alvo"
+            }
+            reasons={
+              cockpitNextTarget?.reasons?.length
+                ? cockpitNextTarget.reasons
+                : analysisReasons.slice(0, 4)
+            }
+            confidence={brainConfidence}
+            brainScore={brainScore}
+            panelScore={cockpitPanelScore}
+            consensus={[
+              { label: "Painel", value: cockpitPanelScore },
+              { label: "Cérebro", value: brainScore },
+              { label: "Confiança", value: brainConfidence },
+              { label: "Lista", value: listDecisionScore },
+              { label: "Branco Duplo", value: doubleWhiteOperationalScore },
+              { label: "Força Estatística", value: white3Strength },
+            ]}
+            alertBadge={criticalWindowAlert.badge}
+            alertTitle={criticalWindowAlert.title}
+            alertDetail={criticalWindowAlert.detail}
+            alertTarget={criticalWindowAlert.target}
+            alertAction={criticalWindowAlert.action}
+            alertProgress={criticalWindowAlert.progress}
+          />
+        </div>
 
         <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-12">
           <Card className="xl:col-span-12 relative overflow-hidden rounded-[2rem] border-yellow-500/25 bg-[#050505]/95 shadow-[0_0_70px_rgba(234,179,8,0.12)]">

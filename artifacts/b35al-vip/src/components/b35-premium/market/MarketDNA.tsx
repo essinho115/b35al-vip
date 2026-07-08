@@ -1,83 +1,68 @@
-export type DnaColor = "white" | "red" | "black";
+import React from "react";
+import { GaugeBar } from "./GaugeBar";
+import { PressurePanel } from "./PressurePanel";
+import { HeatMap, type HeatMapItem } from "./HeatMap";
+import { RadarChart, type RadarPoint } from "./RadarChart";
 
-export type DnaSpin = {
-  id: string | number;
-  color: DnaColor;
-  /** Número do giro (0-14), opcional para exibir no tooltip */
-  number?: number;
-  /** Horário já formatado (ex.: "14:32"), opcional */
-  time?: string;
-};
-
-export type MarketDNAProps = {
-  /** Sequência de giros, do mais antigo para o mais recente */
-  spins: DnaSpin[];
-  /** Quantidade máxima exibida (pega os mais recentes) */
-  maxItems?: number;
+export interface MarketDNAProps {
   title?: string;
-  emptyMessage?: string;
-  className?: string;
-};
-
-const colorClasses: Record<DnaColor, string> = {
-  white: "bg-white text-zinc-900",
-  red: "bg-red-500 text-white",
-  black: "bg-zinc-800 text-zinc-200 border border-zinc-600",
-};
-
-const colorLabels: Record<DnaColor, string> = {
-  white: "Branco",
-  red: "Vermelho",
-  black: "Preto",
-};
+  flow?: number;
+  pressure?: number;
+  rhythm?: number;
+  aggression?: number;
+  whiteProbability?: number;
+  heatItems?: HeatMapItem[];
+  radarPoints?: RadarPoint[];
+}
 
 export function MarketDNA({
-  spins,
-  maxItems = 40,
-  title = "DNA do mercado",
-  emptyMessage = "Sem giros registrados ainda.",
-  className,
+  title = "DNA do Mercado",
+  flow = 0,
+  pressure = 0,
+  rhythm = 0,
+  aggression = 0,
+  whiteProbability = 0,
+  heatItems = [],
+  radarPoints = [],
 }: MarketDNAProps) {
-  const visible = spins.slice(-maxItems);
-  const total = visible.length;
-  const whites = visible.filter((spin) => spin.color === "white").length;
-  const reds = visible.filter((spin) => spin.color === "red").length;
-  const blacks = total - whites - reds;
-  const whitePct = total > 0 ? (whites / total) * 100 : 0;
+  const defaultRadar =
+    radarPoints.length > 0
+      ? radarPoints
+      : [
+          { label: "Fluxo", value: flow },
+          { label: "Pressão", value: pressure },
+          { label: "Ritmo", value: rhythm },
+          { label: "Agressividade", value: aggression },
+          { label: "Branco", value: whiteProbability },
+        ];
 
   return (
-    <div
-      className={`flex flex-col gap-3 rounded-2xl border border-zinc-700/60 bg-zinc-900/60 p-4 ${className ?? ""}`}
-      data-testid="panel-market-dna"
-    >
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-300">
+    <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <div className="xl:col-span-5 rounded-3xl border border-white/10 bg-white/[0.04] p-5">
+        <div className="mb-5 text-xs uppercase tracking-[0.25em] text-zinc-400">
           {title}
-        </h3>
-        <span className="text-xs tabular-nums text-zinc-400">
-          {total > 0
-            ? `${whites}⚪ ${reds}🔴 ${blacks}⚫ · branco ${whitePct.toFixed(1)}%`
-            : ""}
-        </span>
+        </div>
+
+        <div className="grid gap-4">
+          <GaugeBar label="Fluxo" value={flow} />
+          <GaugeBar label="Pressão" value={pressure} />
+          <GaugeBar label="Ritmo" value={rhythm} />
+          <GaugeBar label="Agressividade" value={aggression} />
+          <GaugeBar label="Probabilidade do Branco" value={whiteProbability} />
+        </div>
       </div>
 
-      {total === 0 ? (
-        <p className="text-sm text-zinc-500">{emptyMessage}</p>
-      ) : (
-        <div className="flex flex-wrap gap-1">
-          {visible.map((spin) => (
-            <span
-              key={spin.id}
-              title={`${colorLabels[spin.color]}${spin.number != null ? ` · ${spin.number}` : ""}${spin.time ? ` · ${spin.time}` : ""}`}
-              className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-bold tabular-nums ${colorClasses[spin.color]} ${
-                spin.color === "white" ? "ring-2 ring-emerald-400/60" : ""
-              }`}
-            >
-              {spin.number != null ? spin.number : ""}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
+      <div className="xl:col-span-3">
+        <PressurePanel pressure={pressure} />
+      </div>
+
+      <div className="xl:col-span-4">
+        <RadarChart points={defaultRadar} />
+      </div>
+
+      <div className="xl:col-span-12">
+        <HeatMap items={heatItems} />
+      </div>
+    </section>
   );
 }

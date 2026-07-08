@@ -1,58 +1,84 @@
-import { BrainPanel } from "../brain/BrainPanel";
-import { MarketPanel } from "../market/MarketPanel";
-import { SignalTimeline, type TimelineEvent } from "../timeline/SignalTimeline";
-import { useCockpit, type CockpitInput } from "../hooks/useCockpit";
+import React from "react";
+import { ConfidenceGauge } from "./ConfidenceGauge";
+import { ConsensusBar, type ConsensusSegment } from "./ConsensusBar";
+import { NextTarget } from "./NextTarget";
+import { LiveAlert } from "./LiveAlert";
 
-export type CockpitPremiumProps = {
-  input?: CockpitInput | null;
-  events?: TimelineEvent[];
-  className?: string;
-};
+export interface CockpitPremiumProps {
+  targetTime?: string;
+  targetScore?: number;
+  targetStatus?: string;
+  distanceLabel?: string;
+  reasons?: string[];
+  confidence?: number;
+  brainScore?: number;
+  panelScore?: number;
+  consensus?: ConsensusSegment[];
+  alertBadge?: string;
+  alertTitle?: string;
+  alertDetail?: string;
+  alertTarget?: string;
+  alertAction?: string;
+  alertProgress?: number;
+}
 
 export function CockpitPremium({
-  input,
-  events = [],
-  className,
+  targetTime = "—",
+  targetScore = 0,
+  targetStatus = "AGUARDANDO",
+  distanceLabel = "sem alvo",
+  reasons = [],
+  confidence = 0,
+  brainScore = 0,
+  panelScore = 0,
+  consensus = [],
+  alertBadge = "AGUARDANDO",
+  alertTitle = "Sem alerta ativo",
+  alertDetail = "O painel está monitorando o mercado.",
+  alertTarget = "—",
+  alertAction = "Monitorando",
+  alertProgress = 0,
 }: CockpitPremiumProps) {
-  const cockpit = useCockpit(input);
-
-  const verdictTone =
-    cockpit.verdict === "entrar"
-      ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
-      : cockpit.verdict === "observar"
-        ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
-        : "border-zinc-700/60 bg-zinc-900/60 text-zinc-400";
+  const defaultConsensus =
+    consensus.length > 0
+      ? consensus
+      : [
+          { label: "Painel", value: panelScore },
+          { label: "Cérebro", value: brainScore },
+          { label: "Confiança", value: confidence },
+        ];
 
   return (
-    <section
-      className={`flex flex-col gap-4 ${className ?? ""}`}
-      data-testid="section-cockpit-premium"
-    >
-      <div
-        className={`flex items-center justify-between rounded-2xl border p-4 ${verdictTone}`}
-      >
-        <div className="flex flex-col">
-          <span className="text-xs uppercase tracking-wide opacity-70">
-            Veredito do cockpit
-          </span>
-          <span className="text-xl font-bold">{cockpit.verdictLabel}</span>
-        </div>
-        <div className="flex flex-col items-end">
-          <span className="text-xs uppercase tracking-wide opacity-70">
-            Score combinado
-          </span>
-          <span className="text-2xl font-bold tabular-nums">
-            {cockpit.combinedScore}
-          </span>
-        </div>
+    <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <div className="xl:col-span-6">
+        <NextTarget
+          targetTime={targetTime}
+          score={targetScore}
+          status={targetStatus}
+          distanceLabel={distanceLabel}
+          reasons={reasons}
+        />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <BrainPanel brain={cockpit.brain} />
-        <MarketPanel market={cockpit.market} />
+      <div className="xl:col-span-3 grid gap-4">
+        <ConfidenceGauge value={confidence} label="Confiança" />
+        <ConfidenceGauge value={brainScore} label="Cérebro" />
       </div>
 
-      <SignalTimeline events={events} />
+      <div className="xl:col-span-3">
+        <LiveAlert
+          badge={alertBadge}
+          title={alertTitle}
+          detail={alertDetail}
+          target={alertTarget}
+          action={alertAction}
+          progress={alertProgress}
+        />
+      </div>
+
+      <div className="xl:col-span-12">
+        <ConsensusBar segments={defaultConsensus} />
+      </div>
     </section>
   );
 }
