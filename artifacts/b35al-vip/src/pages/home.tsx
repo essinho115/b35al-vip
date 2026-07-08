@@ -4600,19 +4600,6 @@ export default function Home() {
               ];
             })()}
           />
-          <pre className="mt-4 max-h-60 overflow-auto rounded-xl bg-black/60 p-3 text-[10px] text-green-300">
-            {JSON.stringify(
-              {
-                brainWeights: (stats as any)?.brainWeights,
-                brainEvolution: (stats as any)?.brainEvolution,
-                adaptiveBrainFromApi: (stats as any)?.adaptiveBrain,
-                percentageEngine: (stats as any)?.percentageEngine,
-                statsCompleto: stats,
-              },
-              null,
-              2,
-            )}
-          </pre>
         </div>
 
         <div className="mb-5">
