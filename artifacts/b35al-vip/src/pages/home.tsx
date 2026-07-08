@@ -6003,7 +6003,7 @@ export default function Home() {
                 </p>
 
                 <p className="mt-1 text-[11px] text-zinc-500">
-                  Base usada:{" "}
+                  Dias comparados:{" "}
                   {fmtNumber(
                     whiteHourlyHistoricalComparison.previousDaysWithHourData,
                   )}{" "}
@@ -7180,9 +7180,8 @@ export default function Home() {
 
                       <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
                         <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
-                          Base usada
+                          Origem do alvo
                         </div>
-
                         <div className="mt-1 text-[11px] text-muted-foreground">
                           {row.source}
                         </div>
@@ -7379,7 +7378,7 @@ export default function Home() {
 
                         <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
                           <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
-                            Base
+                            Origem do alvo
                           </div>
 
                           <div className="mt-1 text-[10px] text-muted-foreground leading-relaxed">
@@ -7433,18 +7432,17 @@ export default function Home() {
             <Card className="xl:col-span-4 rounded-3xl border-yellow-500/30 bg-gradient-to-br from-[#151107] via-[#080808] to-[#030303] shadow-[0_0_45px_rgba(234,179,8,0.14)]">
               <CardContent className="p-5">
                 <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-yellow-300">
-                  Base de Melhores Horários
+                  Mapa de Horários Operáveis
                 </div>
 
                 <h2 className="mt-2 text-3xl font-black font-mono uppercase bg-gradient-to-r from-yellow-300 via-white to-yellow-100 bg-clip-text text-transparent">
-                  Operação por Hora
+                  Leitura por Hora
                 </h2>
 
                 <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                  Esta base cruza histórico client/src/pages/home.tsx,
-                  frequência de branco, retorno até 4 casas, branco duplo,
-                  puxadores e força atual do painel. O objetivo é separar
-                  horário operável de horário ruim.
+                  Este mapa cruza histórico, frequência de branco, retorno até 4
+                  casas, branco duplo, puxadores e força atual do painel para
+                  separar horário operável de horário fraco.
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
@@ -7630,8 +7628,7 @@ export default function Home() {
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
                   <span>Ranking operacional por hora</span>
                   <span className="text-yellow-300">
-                    base {fmtNumber(loadedBrainHistoryTotal)}
-                    /client/src/pages/home.tsx
+                    histórico {fmtNumber(loadedBrainHistoryTotal)} giros
                   </span>
                 </CardTitle>
               </CardHeader>
@@ -7941,8 +7938,7 @@ export default function Home() {
             <Card className="xl:col-span-12 rounded-3xl border-border bg-card shadow-sm">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                  Base Historica client/src/pages/home.tsx carregada para o
-                  Cerebro
+                  Histórico carregado para o Cérebro
                 </CardTitle>
               </CardHeader>
 
@@ -7956,9 +7952,9 @@ export default function Home() {
                   }
                   detail={
                     loadedBrainHistoryTotal >= FULL_HISTORY_LIMIT
-                      ? "client/src/pages/home.tsx recebido pelo frontend"
+                      ? "histórico completo recebido pelo frontend"
                       : loadedBrainHistoryTotal > 0
-                        ? "base client/src/pages/home.tsx em formacao | faltam " +
+                        ? "histórico completo em formação | faltam " +
                           fmtNumber(
                             Math.max(
                               0,
@@ -8014,12 +8010,12 @@ export default function Home() {
                 />
 
                 <PremiumMiniCard
-                  label="Base usada"
-                  value={historyUsingFallback ? "300 fallback" : "3000 cerebro"}
+                  label="Fonte do histórico"
+                  value={historyUsingFallback ? "300 fallback" : "3000 cérebro"}
                   detail={
                     historyUsingFallback
-                      ? "frontend caiu no historico curto"
-                      : "cerebro usando historico completo"
+                      ? "usando histórico curto do painel"
+                      : "cérebro usando histórico completo"
                   }
                   accent={historyUsingFallback ? "red" : "green"}
                 />
@@ -8161,8 +8157,9 @@ export default function Home() {
 
                     {historyUsingFallback && historyRows.length > 0 && (
                       <div className="p-3 text-center text-[10px] text-yellow-300 font-mono uppercase tracking-widest bg-yellow-500/10 border-t border-yellow-500/20">
-                        Base 3000 ainda nao retornou a tabela completa. Exibindo
-                        os 300 giros ao vivo como fallback.
+                        Histórico completo ainda não retornou a tabela de 3000
+                        giros. Exibindo os 300 giros ao vivo como apoio
+                        temporário.
                       </div>
                     )}
                   </div>
