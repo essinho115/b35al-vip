@@ -1726,6 +1726,10 @@ router.get("/brain", async (_req, res): Promise<void> => {
     marketQuality: greenAuditState.marketQuality,
     greenScoreState: greenAuditState.greenScoreState,
     brainInfluence: greenAuditState.brainInfluence,
+
+    brainEvolution: greenAuditState.brainEvolution,
+    brainWeights: greenAuditState.brainEvolution.aiWeights,
+
     activeGreenSignal: greenAuditState.activeGreenSignal,
     greenAudit: greenAuditState.greenAudit,
   });
