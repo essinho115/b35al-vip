@@ -4,8 +4,11 @@ import {
   HistoricalIntelligence,
   AuditTimeline,
   BrainPanel,
+  BrainDecisionPanel,
+  BrainWeightsPanel,
   WhiteTimeline,
   runBrainEngine,
+  applyBrainLearning,
 } from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -3954,7 +3957,30 @@ export default function Home() {
       return b.whitePercent - a.whitePercent;
     })[0] ?? null;
 
+  const adaptiveLearning = applyBrainLearning(
+    undefined,
+    greenAuditPanelAllRows.slice(0, 20).flatMap((row) => {
+      const success = row.statusType === "green" || row.statusType === "g1";
+      const failed = row.statusType === "red";
+
+      if (!success && !failed) return [];
+
+      return [
+        { key: "hour" as const, success, impact: 0.01 },
+        { key: "minute" as const, success, impact: 0.01 },
+        { key: "absence" as const, success, impact: 0.012 },
+        { key: "pressure" as const, success, impact: 0.012 },
+        { key: "historical" as const, success, impact: 0.01 },
+        { key: "doubleWhite" as const, success, impact: 0.006 },
+        { key: "postWhite" as const, success, impact: 0.006 },
+        { key: "pullers" as const, success, impact: 0.008 },
+        { key: "marketDNA" as const, success, impact: 0.008 },
+      ];
+    }),
+  );
+
   const adaptiveBrain = runBrainEngine({
+    weights: adaptiveLearning.weights,
     hourScore: currentOperationalHour?.finalScore ?? currentHourWhitePercent,
     minuteScore: currentMinuteWhitePercent,
     quadrantScore:
@@ -4444,6 +4470,62 @@ export default function Home() {
                 ? adaptiveBrain.reasons
                 : analysisReasons.slice(0, 6)
             }
+          />
+        </div>
+
+        <div className="mb-5">
+          <BrainDecisionPanel
+            verdict={adaptiveBrain.label}
+            score={adaptiveBrain.finalScore}
+            confidence={adaptiveBrain.confidence}
+            reasons={adaptiveBrain.reasons.map((reason) => ({
+              label: reason.split(":")[0],
+              value:
+                Number(reason.split(":")[1]?.replace("/100", "").trim()) || 0,
+            }))}
+          />
+        </div>
+
+        <div className="mb-5">
+          <BrainWeightsPanel
+            weights={[
+              {
+                label: "Hora",
+                value: Math.round(adaptiveBrain.weights.hour * 100),
+              },
+              {
+                label: "Minuto",
+                value: Math.round(adaptiveBrain.weights.minute * 100),
+              },
+              {
+                label: "Ausência",
+                value: Math.round(adaptiveBrain.weights.absence * 100),
+              },
+              {
+                label: "Pressão",
+                value: Math.round(adaptiveBrain.weights.pressure * 100),
+              },
+              {
+                label: "DNA",
+                value: Math.round(adaptiveBrain.weights.marketDNA * 100),
+              },
+              {
+                label: "Branco Duplo",
+                value: Math.round(adaptiveBrain.weights.doubleWhite * 100),
+              },
+              {
+                label: "Pós-Branco",
+                value: Math.round(adaptiveBrain.weights.postWhite * 100),
+              },
+              {
+                label: "Puxadores",
+                value: Math.round(adaptiveBrain.weights.pullers * 100),
+              },
+              {
+                label: "Histórico",
+                value: Math.round(adaptiveBrain.weights.historical * 100),
+              },
+            ]}
           />
         </div>
 
