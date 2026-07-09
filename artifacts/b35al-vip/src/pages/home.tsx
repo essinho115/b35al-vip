@@ -1319,17 +1319,44 @@ export default function Home() {
     },
   );
 
+  const extractVipSpinRows = (source: any) => {
+    const candidates = [
+      source,
+      source?.spins,
+      source?.items,
+      source?.rows,
+      source?.results,
+      source?.history,
+      source?.data,
+      source?.data?.spins,
+      source?.data?.items,
+      source?.data?.rows,
+      source?.data?.results,
+      source?.data?.history,
+    ];
+
+    const found = candidates.find((candidate) => Array.isArray(candidate));
+
+    return found ?? [];
+  };
+
   const deepHistoryRows = useMemo(() => {
-    const raw =
-      (deepHistorySpins as any)?.spins ??
-      (deepHistorySpins as any)?.items ??
-      (deepHistorySpins as any)?.data ??
-      [];
+    const deepRows = extractVipSpinRows(deepHistorySpins);
 
-    if (!Array.isArray(raw)) return [];
+    if (deepRows.length > 0) {
+      return deepRows.slice(0, DEEP_AI_HISTORY_LIMIT);
+    }
 
-    return raw.slice(0, DEEP_AI_HISTORY_LIMIT);
-  }, [deepHistorySpins]);
+    const brainRows = extractVipSpinRows(brainHistorySpins);
+
+    if (brainRows.length > 0) {
+      return brainRows.slice(0, LIVE_BRAIN_HISTORY_LIMIT);
+    }
+
+    const panelRows = extractVipSpinRows(spins);
+
+    return panelRows.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
+  }, [deepHistorySpins, brainHistorySpins, spins]);
 
   const deepAiBrain = useMemo(() => {
     const rows = deepHistoryRows;
