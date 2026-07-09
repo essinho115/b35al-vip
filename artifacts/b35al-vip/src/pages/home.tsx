@@ -1771,7 +1771,7 @@ export default function Home() {
 
       setDeepHistoryImportStatus("importing");
 
-      const chunkSize = 1000;
+      const chunkSize = 200;
       let importedTotal = 0;
       let skippedTotal = 0;
 
