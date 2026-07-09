@@ -91,7 +91,7 @@ const LIVE_BRAIN_HISTORY_LIMIT = 3000;
 
 // Cérebro profundo: histórico geral da IA
 // Não renderizar esses giros na tela. Usar apenas para cálculo/resumo.
-const DEEP_AI_HISTORY_LIMIT = 3000;
+const DEEP_AI_HISTORY_LIMIT = 50000;
 
 const HISTORY_REFETCH_INTERVAL = 12000;
 const DEEP_HISTORY_REFETCH_INTERVAL = 60000;
