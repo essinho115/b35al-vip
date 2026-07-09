@@ -1751,6 +1751,226 @@ export default function Home() {
     };
   }, [deepHistoryRows, deepAiBrain.totalWhites]);
 
+  const deepBrainInfluence = useMemo(() => {
+    const panelRows = extractVipSpinRows(spins);
+    const latestSpin = panelRows[0] ?? null;
+
+    const getSpinNumber = (spin: any) => {
+      const raw =
+        spin?.number ??
+        spin?.roll ??
+        spin?.value ??
+        spin?.result ??
+        spin?.colorNumber ??
+        -1;
+
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : -1;
+    };
+
+    const getSpinDate = (spin: any) => {
+      const raw =
+        spin?.createdAt ??
+        spin?.created_at ??
+        spin?.time ??
+        spin?.timestamp ??
+        spin?.date ??
+        spin?.created;
+
+      if (!raw) return null;
+
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime())) return null;
+
+      return date;
+    };
+
+    const now = new Date();
+    const latestDate = getSpinDate(latestSpin);
+
+    const currentHour = latestDate?.getHours() ?? now.getHours();
+    const currentMinute = latestDate?.getMinutes() ?? now.getMinutes();
+    const currentNumber = getSpinNumber(latestSpin);
+
+    const strongestHourHit = deepWhiteHistoryMap.strongestHours.find(
+      (row) => row.hour === currentHour,
+    );
+
+    const weakestHourHit = deepWhiteHistoryMap.weakestHours.find(
+      (row) => row.hour === currentHour,
+    );
+
+    const strongestMinuteHit = deepWhiteHistoryMap.strongestMinutes.find(
+      (row) => row.minute === currentMinute,
+    );
+
+    const weakestMinuteHit = deepWhiteHistoryMap.weakestMinutes.find(
+      (row) => row.minute === currentMinute,
+    );
+
+    const pullerHit = deepWhiteHistoryMap.topPullers.find(
+      (row) => row.number === currentNumber,
+    );
+
+    const baseScore =
+      deepAiBrain.totalSpins >= 50000
+        ? 85
+        : deepAiBrain.totalSpins >= 30000
+          ? 75
+          : deepAiBrain.totalSpins >= 10000
+            ? 62
+            : deepAiBrain.totalSpins >= 3000
+              ? 45
+              : 25;
+
+    const hourScore = strongestHourHit
+      ? 82
+      : weakestHourHit
+        ? 38
+        : deepWhiteHistoryMap.currentHourPressure >= 120
+          ? 72
+          : deepWhiteHistoryMap.currentHourPressure >= 90
+            ? 58
+            : 45;
+
+    const minuteScore = strongestMinuteHit ? 78 : weakestMinuteHit ? 35 : 52;
+
+    const pullerScore = pullerHit
+      ? Math.min(90, 55 + pullerHit.count * 2)
+      : currentNumber > 0
+        ? 44
+        : 50;
+
+    const postWhiteScore =
+      deepAiBrain.postWhiteReturnPercent >= 18
+        ? 78
+        : deepAiBrain.postWhiteReturnPercent >= 12
+          ? 66
+          : deepAiBrain.postWhiteReturnPercent >= 8
+            ? 55
+            : 42;
+
+    const score = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(
+          baseScore * 0.22 +
+            hourScore * 0.28 +
+            minuteScore * 0.2 +
+            pullerScore * 0.18 +
+            postWhiteScore * 0.12,
+        ),
+      ),
+    );
+
+    let decision: "premium" | "reforca" | "neutro" | "reduz" = "neutro";
+    let label = "Histórico neutro";
+    let modifier = 0;
+
+    if (score >= 82 && strongestHourHit && (strongestMinuteHit || pullerHit)) {
+      decision = "premium";
+      label = "Confluência histórica premium";
+      modifier = 14;
+    } else if (score >= 68) {
+      decision = "reforca";
+      label = "Histórico profundo reforça";
+      modifier = 9;
+    } else if (score <= 42 || (weakestHourHit && weakestMinuteHit)) {
+      decision = "reduz";
+      label = "Histórico profundo reduz";
+      modifier = -8;
+    } else {
+      decision = "neutro";
+      label = "Histórico profundo neutro";
+      modifier = 0;
+    }
+
+    const reasons: string[] = [];
+
+    reasons.push(
+      `base profunda com ${deepAiBrain.totalSpins.toLocaleString("pt-BR")} giros`,
+    );
+
+    if (strongestHourHit) {
+      reasons.push(
+        `hora ${String(currentHour).padStart(2, "0")}h está entre as mais fortes`,
+      );
+    } else if (weakestHourHit) {
+      reasons.push(
+        `hora ${String(currentHour).padStart(2, "0")}h está entre as mais frias`,
+      );
+    } else {
+      reasons.push(
+        `hora ${String(currentHour).padStart(2, "0")}h fora dos extremos históricos`,
+      );
+    }
+
+    if (strongestMinuteHit) {
+      reasons.push(
+        `minuto ${String(currentMinute).padStart(2, "0")} aparece forte no histórico`,
+      );
+    } else if (weakestMinuteHit) {
+      reasons.push(
+        `minuto ${String(currentMinute).padStart(2, "0")} aparece frio no histórico`,
+      );
+    } else {
+      reasons.push(
+        `minuto ${String(currentMinute).padStart(2, "0")} sem destaque forte`,
+      );
+    }
+
+    if (pullerHit) {
+      reasons.push(
+        `pedra ${currentNumber} é puxador histórico com ${pullerHit.count.toLocaleString(
+          "pt-BR",
+        )} ocorrências`,
+      );
+    } else if (currentNumber > 0) {
+      reasons.push(`pedra ${currentNumber} sem força histórica relevante`);
+    } else {
+      reasons.push("última pedra branca/neutra para leitura de puxador");
+    }
+
+    reasons.push(
+      `pós-branco até 4 casas em ${deepAiBrain.postWhiteReturnPercent.toFixed(
+        1,
+      )}% da base`,
+    );
+
+    const strategy =
+      decision === "premium"
+        ? "Pode transformar leitura forte em confluência premium, desde que o ao vivo também confirme."
+        : decision === "reforca"
+          ? "Aumenta a confiança da leitura atual, mas não libera sozinho."
+          : decision === "reduz"
+            ? "Segura leitura fraca ou reduz confiança quando o ao vivo não confirma."
+            : "Mantém leitura neutra; decisão depende mais do ao vivo.";
+
+    return {
+      score,
+      decision,
+      label,
+      modifier,
+      weight: 20,
+      currentHour,
+      currentMinute,
+      currentNumber,
+      baseScore,
+      hourScore,
+      minuteScore,
+      pullerScore,
+      postWhiteScore,
+      reasons,
+      strategy,
+      strongestHourHit,
+      weakestHourHit,
+      strongestMinuteHit,
+      weakestMinuteHit,
+      pullerHit,
+    };
+  }, [deepAiBrain, deepWhiteHistoryMap, spins]);
+
   const normalizeDeepHistoryKey = (value: unknown) =>
     String(value ?? "")
       .normalize("NFD")
@@ -7092,6 +7312,169 @@ export default function Home() {
                 histórico profundo da IA para mostrar onde o branco mais
                 apareceu, quais minutos têm repetição histórica e quais pedras
                 mais surgiram antes do branco.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-3xl border-fuchsia-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-fuchsia-950/20 shadow-sm">
+          <CardHeader>
+            <SectionTitle
+              icon={Brain}
+              title="Influência Histórica nas Decisões"
+              subtitle="O Cérebro Profundo agora pesa a leitura atual do branco sem liberar decisão sozinho."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-fuchsia-500/20 bg-fuchsia-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-fuchsia-300">
+                  Status histórico
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.label}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  peso aplicado: {deepBrainInfluence.weight}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Score histórico
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepBrainInfluence.score}%
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  força da base profunda na leitura atual
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Modificador
+                </p>
+                <p
+                  className={
+                    "mt-2 text-2xl font-black " +
+                    (deepBrainInfluence.modifier > 0
+                      ? "text-emerald-300"
+                      : deepBrainInfluence.modifier < 0
+                        ? "text-red-300"
+                        : "text-zinc-300")
+                  }
+                >
+                  {deepBrainInfluence.modifier > 0 ? "+" : ""}
+                  {deepBrainInfluence.modifier}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  pontos sugeridos no score do branco
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Leitura atual
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {String(deepBrainInfluence.currentHour).padStart(2, "0")}:
+                  {String(deepBrainInfluence.currentMinute).padStart(2, "0")}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  pedra atual:{" "}
+                  {deepBrainInfluence.currentNumber >= 0
+                    ? deepBrainInfluence.currentNumber
+                    : "—"}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-5">
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Base
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.baseScore}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Hora
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.hourScore}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Minuto
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.minuteScore}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Puxador
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.pullerScore}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Pós-branco
+                </p>
+                <p className="mt-2 text-xl font-black text-white">
+                  {deepBrainInfluence.postWhiteScore}%
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-fuchsia-500/20 bg-fuchsia-500/10 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-fuchsia-300">
+                Estratégia aplicada
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+                {deepBrainInfluence.strategy}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                Motivos da influência
+              </p>
+
+              <div className="mt-3 grid gap-2 md:grid-cols-2">
+                {deepBrainInfluence.reasons.map((reason, index) => (
+                  <div
+                    key={`${reason}-${index}`}
+                    className="rounded-2xl border border-white/10 bg-white/[0.035] px-3 py-2 text-xs leading-relaxed text-zinc-300"
+                  >
+                    {reason}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                Regra de segurança
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                O Cérebro Profundo agrega peso histórico, mas não libera decisão
+                sozinho. Ele só reforça, reduz ou transforma a leitura em
+                confluência quando o ao vivo, a auditoria e os puxadores também
+                confirmam.
               </p>
             </div>
           </CardContent>
