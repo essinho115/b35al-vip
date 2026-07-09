@@ -1973,7 +1973,7 @@ router.get("/spins", async (req, res): Promise<void> => {
   }
 
   const requestedLimit = query.data.limit ?? DEFAULT_SPINS_LIMIT;
-  const limit = normalizeLimit(requestedLimit);
+  const limit = normalizeLimit(requestedLimit, DEEP_HISTORY_RESPONSE_LIMIT);
 
   const spins = await db
     .select()
@@ -1985,7 +1985,7 @@ router.get("/spins", async (req, res): Promise<void> => {
   res.setHeader("X-B35-Requested-Limit", String(requestedLimit));
   res.setHeader("X-B35-Applied-Limit", String(limit));
   res.setHeader("X-B35-Returned", String(spins.length));
-  res.setHeader("X-B35-Max-Limit", String(HISTORY_RESPONSE_LIMIT));
+  res.setHeader("X-B35-Max-Limit", String(DEEP_HISTORY_RESPONSE_LIMIT));
 
   res.json(ListVipSpinsResponse.parse(spins));
 });
