@@ -38,8 +38,8 @@ const GREEN_SCORE_LIMIT = 75;
 const GREEN_VALIDATION_HOUSES = 3;
 
 const HISTORY_RESPONSE_LIMIT = 3000;
+const DEEP_HISTORY_RESPONSE_LIMIT = 50000;
 const DEFAULT_SPINS_LIMIT = 60;
-
 const GREEN_AUDIT_BASE_LIMIT = 3000;
 const GREEN_AUDIT_OUTPUT_LIMIT = 30;
 const LIVE_PULLERS_WINDOW = 180;
@@ -231,12 +231,15 @@ function clampStrength(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function normalizeLimit(value: number | undefined | null): number {
+function normalizeLimit(
+  value: number | undefined | null,
+  maxLimit = HISTORY_RESPONSE_LIMIT,
+): number {
   const raw = Number(value ?? DEFAULT_SPINS_LIMIT);
 
   if (!Number.isFinite(raw)) return DEFAULT_SPINS_LIMIT;
 
-  return Math.max(1, Math.min(HISTORY_RESPONSE_LIMIT, Math.floor(raw)));
+  return Math.max(1, Math.min(maxLimit, Math.floor(raw)));
 }
 
 function getMinuteFromDate(value?: Date | string | null): number | null {
