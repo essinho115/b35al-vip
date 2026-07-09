@@ -1919,6 +1919,33 @@ router.get("/debug-stream", async (_req, res): Promise<void> => {
   res.json(GetVipDebugStreamResponse.parse(result));
 });
 
+router.post("/deep-history/clear-xls", async (_req, res): Promise<void> => {
+  try {
+    const deletedRows = await db
+      .delete(spinsTable)
+      .where(eq(spinsTable.source, "B35AL Deep XLS Import"))
+      .returning({ id: spinsTable.id });
+
+    res.setHeader("Cache-Control", "no-store");
+
+    res.json({
+      ok: true,
+      deleted: deletedRows.length,
+      source: "B35AL Deep XLS Import",
+      message:
+        "Registros importados por XLS foram removidos. Os giros ao vivo foram preservados.",
+    });
+  } catch (error) {
+    console.error("[B35AL VIP] Erro ao limpar histórico XLS:", error);
+
+    res.status(500).json({
+      ok: false,
+      deleted: 0,
+      error: "Erro ao limpar registros importados por XLS.",
+    });
+  }
+});
+
 router.post("/import", async (req, res): Promise<void> => {
   const parsed = ImportVipSpinsBody.safeParse(req.body);
 
