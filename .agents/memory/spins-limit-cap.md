@@ -1,7 +1,7 @@
 ---
 name: Spins API limit cap
-description: Frontend history fetch limits must respect the spins API max
+description: How the /b35al-vip/spins limit validation and applied cap interact
 ---
-The `/b35al-vip/spins` query param `limit` is Zod-validated with max 10000 (OpenAPI spec), and the server caps applied limit at 3000 anyway.
-**Why:** a user script set a frontend deep-history limit of 50000, causing silent 400s on every refetch.
-**How to apply:** when verifying script runs, watch for 400s on `/spins` in API logs; any frontend `*_LIMIT` constant used in `useListVipSpins` must be ≤ 3000.
+The `/b35al-vip/spins` `limit` param is Zod-validated from the OpenAPI spec (max now 50000), but the server's `normalizeLimit` still applies a 3000 cap unless the route explicitly passes a higher `maxLimit` (e.g. `DEEP_HISTORY_RESPONSE_LIMIT`).
+**Why:** user scripts hand-edit the generated Zod file to raise limits; codegen reverts that. The spec (`lib/api-spec/openapi.yaml`) is the source of truth — align it and re-run codegen instead.
+**How to apply:** on 400s from `/spins`, compare requested limit vs the spec max; on "returns fewer rows than asked", check the `normalizeLimit` maxLimit argument in the route. Hand edits to `lib/api-zod/src/generated/*` must be mirrored in the spec.
