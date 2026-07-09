@@ -1,2 +1,3 @@
 - [home.tsx JSX corruption](home-tsx-jsx-corruption.md) — script-generated home.tsx breaks are often scrambled nesting, not tail-close-count; trust TS/Babel parsers, not custom div scanners.
 - [External .cjs script workflow](external-cjs-scripts.md) — user drives changes via external scripts assuming flat client/src paths; real path artifacts/b35al-vip/src/pages/home.tsx.
+- [Spins API limit cap](spins-limit-cap.md) — frontend history limits must be ≤3000; larger values 400 silently on /spins refetches.

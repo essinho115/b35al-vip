@@ -6085,7 +6085,91 @@ export default function Home() {
         </Card>
 
         <Card className="rounded-3xl border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-sm">
-          {/* CARD NOVO CÉREBRO PROFUNDO IA */}
+          <CardHeader>
+            <SectionTitle
+              icon={Brain}
+              title="Cérebro Profundo IA"
+              subtitle="Histórico geral ampliado para estudo profundo do branco sem pesar o painel."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                  Histórico geral
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepAiBrain.totalSpins.toLocaleString("pt-BR")}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  giros carregados para IA profunda
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Brancos
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepAiBrain.totalWhites.toLocaleString("pt-BR")}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  encontrados na base profunda
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Taxa branca
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepAiBrain.whitePercent.toFixed(2)}%
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  percentual histórico do branco
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-yellow-500/20 bg-black/30 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                  Força da base
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepAiBrain.strength}%
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {deepAiBrain.ready
+                    ? "base profunda pronta"
+                    : "base ainda carregando"}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Pós-branco até 4 casas
+                </p>
+
+                <p className="text-sm font-black text-yellow-200">
+                  {deepAiBrain.postWhiteReturnPercent.toFixed(1)}%
+                </p>
+              </div>
+
+              <p className="text-xs leading-relaxed text-zinc-500">
+                {deepAiBrain.postWhiteUntil4.toLocaleString("pt-BR")} retornos
+                detectados no histórico geral. Essa leitura ajuda o cérebro a
+                estudar branco duplo, retorno curto e pressão pós-branco.
+              </p>
+            </div>
+
+            <div className="text-[11px] leading-relaxed text-zinc-500">
+              A IA usa essa base apenas para cálculo profundo. Os 50k giros não
+              são renderizados na tela para não travar o painel.
+              {deepAiBrain.updating ? " Atualizando leitura..." : ""}
+            </div>
+          </CardContent>
         </Card>
 
         <Card className="rounded-3xl border-white/10 bg-[#080808]/90 shadow-sm">
