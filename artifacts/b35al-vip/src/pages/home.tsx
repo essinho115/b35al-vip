@@ -849,7 +849,7 @@ function normalizeWhiteCalcMinute(total: number) {
   if (!Number.isFinite(total)) {
     return {
       minute: 0,
-      formula: "sem calculo",
+      formula: "sem cálculo",
     };
   }
 
@@ -1880,7 +1880,7 @@ export default function Home() {
 
       const decisionStatus =
         decisionScore >= 80
-          ? "MELHOR CALCULO"
+          ? "MELHOR CÁLCULO"
           : decisionScore >= 68
             ? "FORTE"
             : decisionScore >= 55
@@ -1890,7 +1890,7 @@ export default function Home() {
                 : "FRACO";
 
       const decisionEmoji =
-        decisionStatus === "MELHOR CALCULO" || decisionStatus === "FORTE"
+        decisionStatus === "MELHOR CÁLCULO" || decisionStatus === "FORTE"
           ? "🟢"
           : decisionStatus === "BOM" || decisionStatus === "OBSERVAR"
             ? "🟡"
@@ -2210,7 +2210,7 @@ export default function Home() {
 
       const decisionStatus =
         decisionScore >= 80
-          ? "MELHOR CALCULO"
+          ? "MELHOR CÁLCULO"
           : decisionScore >= 68
             ? "FORTE"
             : decisionScore >= 55
@@ -2220,7 +2220,7 @@ export default function Home() {
                 : "FRACO";
 
       const decisionAccent =
-        decisionStatus === "MELHOR CALCULO"
+        decisionStatus === "MELHOR CÁLCULO"
           ? "green"
           : decisionStatus === "FORTE"
             ? "green"
@@ -7026,21 +7026,24 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-12 overflow-hidden rounded-3xl border border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-xl shadow-black/20">
-              <CardHeader className="border-b border-white/10 pb-4">
+            <Card className="relative xl:col-span-12 overflow-hidden rounded-3xl border border-yellow-500/30 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-[0_0_45px_rgba(234,179,8,0.10)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-yellow-300/80 to-transparent" />
+              <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-yellow-300/10 blur-3xl" />
+
+              <CardHeader className="relative border-b border-white/10 pb-4">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <CardTitle className="flex items-center gap-2 text-xl text-white">
-                      🧠 Card Mestre de Decisão
+                    <CardTitle className="flex items-center gap-2 text-2xl font-black text-white">
+                      🧠 Decisão Mestre do Branco
                     </CardTitle>
-                    <p className="mt-1 text-sm text-zinc-400">
-                      Leitura final da calculadora + cockpit para evitar sinal
-                      confuso ou entrada travada.
+                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-zinc-400">
+                      Consolida calculadora, cockpit, lista, puxadores e cérebro
+                      para mostrar a leitura operacional final sem confundir
+                      sinal, observação e bloqueio.
                     </p>
                   </div>
-
                   <div
-                    className={`rounded-2xl border px-4 py-3 text-center shadow-lg ${masterDecision.className}`}
+                    className={`min-w-[220px] rounded-3xl border px-5 py-4 text-center shadow-[0_0_35px_rgba(0,0,0,0.35)] ring-1 ring-white/10 ${masterDecision.className}`}
                   >
                     <div className="text-xs uppercase tracking-[0.25em] opacity-80">
                       Decisão
@@ -7057,8 +7060,8 @@ export default function Home() {
 
               <CardContent className="grid gap-4 pt-5 lg:grid-cols-12">
                 <div className="lg:col-span-4">
-                  <div className="rounded-3xl border border-white/10 bg-black/30 p-4">
-                    <div className="text-xs uppercase tracking-[0.25em] text-zinc-500">
+                  <div className="rounded-3xl border border-yellow-500/20 bg-gradient-to-br from-black/40 via-white/[0.03] to-yellow-500/10 p-4 shadow-[0_0_30px_rgba(234,179,8,0.08)]">
+                    <div className="text-xs uppercase tracking-[0.25em] text-yellow-300">
                       Alvo atual
                     </div>
 
@@ -7082,7 +7085,7 @@ export default function Home() {
                 </div>
 
                 <div className="lg:col-span-8">
-                  <div className="rounded-3xl border border-white/10 bg-black/30 p-4">
+                  <div className="rounded-3xl border border-blue-500/20 bg-gradient-to-br from-black/40 via-white/[0.03] to-blue-500/10 p-4 shadow-[0_0_30px_rgba(59,130,246,0.08)]">
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <div>
                         <div className="text-xs uppercase tracking-[0.25em] text-zinc-500">
@@ -7191,7 +7194,7 @@ export default function Home() {
                       <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
                           <div className="text-[8px] text-muted-foreground font-mono uppercase">
-                            Calculo
+                            Cálculo
                           </div>
                           <div className="text-xs font-black font-mono">
                             {row.calculation}
@@ -7200,7 +7203,7 @@ export default function Home() {
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
                           <div className="text-[8px] text-muted-foreground font-mono uppercase">
-                            Normalizacao
+                            Normalização
                           </div>
                           <div className="text-xs font-black font-mono">
                             {row.normalization}
