@@ -1807,38 +1807,115 @@ export default function Home() {
     return "unknown";
   };
 
-  const parseDeepHistoryDate = (value: unknown, rowIndex: number) => {
+  const parseDeepHistoryTimeParts = (value: unknown) => {
     if (value instanceof Date && !Number.isNaN(value.getTime())) {
-      return value.toISOString();
+      return {
+        hours: value.getHours(),
+        minutes: value.getMinutes(),
+        seconds: value.getSeconds(),
+      };
     }
 
     if (typeof value === "number") {
       const excelDate = XLSX.SSF.parse_date_code(value);
 
       if (excelDate) {
-        const date = new Date(
-          excelDate.y,
-          excelDate.m - 1,
-          excelDate.d,
-          excelDate.H,
-          excelDate.M,
-          Math.floor(excelDate.S),
-        );
-
-        if (!Number.isNaN(date.getTime())) {
-          return date.toISOString();
-        }
+        return {
+          hours: excelDate.H ?? 0,
+          minutes: excelDate.M ?? 0,
+          seconds: Math.floor(excelDate.S ?? 0),
+        };
       }
     }
 
     const raw = String(value ?? "").trim();
 
-    if (raw) {
-      const parsed = new Date(raw);
+    const timeMatch = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
 
-      if (!Number.isNaN(parsed.getTime())) {
-        return parsed.toISOString();
+    if (timeMatch) {
+      return {
+        hours: Number(timeMatch[1] ?? 0),
+        minutes: Number(timeMatch[2] ?? 0),
+        seconds: Number(timeMatch[3] ?? 0),
+      };
+    }
+
+    return null;
+  };
+
+  const parseDeepHistoryDateOnly = (value: unknown) => {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      return new Date(value);
+    }
+
+    if (typeof value === "number") {
+      const excelDate = XLSX.SSF.parse_date_code(value);
+
+      if (excelDate) {
+        return new Date(
+          excelDate.y,
+          excelDate.m - 1,
+          excelDate.d,
+          excelDate.H ?? 0,
+          excelDate.M ?? 0,
+          Math.floor(excelDate.S ?? 0),
+        );
       }
+    }
+
+    const raw = String(value ?? "").trim();
+
+    if (!raw) return null;
+
+    const brDateMatch = raw.match(
+      /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
+    );
+
+    if (brDateMatch) {
+      const day = Number(brDateMatch[1]);
+      const month = Number(brDateMatch[2]);
+      const yearRaw = Number(brDateMatch[3]);
+      const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw;
+
+      const hours = Number(brDateMatch[4] ?? 0);
+      const minutes = Number(brDateMatch[5] ?? 0);
+      const seconds = Number(brDateMatch[6] ?? 0);
+
+      const date = new Date(year, month - 1, day, hours, minutes, seconds);
+
+      if (!Number.isNaN(date.getTime())) return date;
+    }
+
+    const parsed = new Date(raw);
+
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+
+    return null;
+  };
+
+  const parseDeepHistoryDate = (
+    dateValue: unknown,
+    timeValue: unknown,
+    rowIndex: number,
+  ) => {
+    const parsedDate = parseDeepHistoryDateOnly(dateValue);
+    const timeParts =
+      parseDeepHistoryTimeParts(timeValue) ??
+      parseDeepHistoryTimeParts(dateValue);
+
+    if (parsedDate) {
+      if (timeParts) {
+        parsedDate.setHours(
+          timeParts.hours,
+          timeParts.minutes,
+          timeParts.seconds,
+          0,
+        );
+      }
+
+      return parsedDate.toISOString();
     }
 
     const fallbackDate = new Date();
@@ -1914,14 +1991,20 @@ export default function Home() {
             "created_at",
             "date",
             "data",
+            "dia",
+            "timestamp",
+          ]);
+
+          const rawTime = getDeepHistoryValue(row, [
             "hora",
             "horario",
             "horário",
-            "timestamp",
             "time",
+            "createdTime",
+            "created_time",
           ]);
 
-          const createdAt = parseDeepHistoryDate(rawDate, index);
+          const createdAt = parseDeepHistoryDate(rawDate, rawTime, index);
           const color = inferDeepHistoryColor(number, rawColor);
 
           if (color === "unknown") return null;
