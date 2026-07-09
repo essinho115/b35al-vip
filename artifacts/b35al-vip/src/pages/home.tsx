@@ -14,6 +14,7 @@ import {
   saveBrainWeights,
 } from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   useGetVipStatus,
   useGetVipStats,
@@ -1250,6 +1251,22 @@ function PremiumMiniCard({
 
 export default function Home() {
   const queryClient = useQueryClient();
+
+  const [deepHistoryImportStatus, setDeepHistoryImportStatus] = useState<
+    "idle" | "reading" | "importing" | "success" | "error"
+  >("idle");
+
+  const [deepHistoryImportMessage, setDeepHistoryImportMessage] = useState(
+    "Nenhuma planilha importada ainda.",
+  );
+
+  const [deepHistoryImportSummary, setDeepHistoryImportSummary] = useState({
+    totalRows: 0,
+    validRows: 0,
+    imported: 0,
+    skipped: 0,
+  });
+
   const [tab, setTab] = useState<
     | "panel"
     | "list"
@@ -1544,6 +1561,284 @@ export default function Home() {
       updating: deepHistoryLoading || deepHistoryFetching,
     };
   }, [deepHistoryRows, deepHistoryLoading, deepHistoryFetching]);
+
+  const normalizeDeepHistoryKey = (value: unknown) =>
+    String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+
+  const getDeepHistoryValue = (row: Record<string, any>, keys: string[]) => {
+    const normalizedEntries = Object.entries(row).map(([key, value]) => ({
+      key: normalizeDeepHistoryKey(key),
+      value,
+    }));
+
+    for (const wantedKey of keys) {
+      const normalizedWantedKey = normalizeDeepHistoryKey(wantedKey);
+      const found = normalizedEntries.find(
+        (entry) => entry.key === normalizedWantedKey,
+      );
+
+      if (found) return found.value;
+    }
+
+    return null;
+  };
+
+  const inferDeepHistoryColor = (number: number, rawColor?: unknown) => {
+    const color = String(rawColor ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+    if (
+      color === "white" ||
+      color === "branco" ||
+      color === "0" ||
+      color === "⚪"
+    ) {
+      return "white";
+    }
+
+    if (color === "red" || color === "vermelho" || color === "🔴") {
+      return "red";
+    }
+
+    if (color === "black" || color === "preto" || color === "⚫") {
+      return "black";
+    }
+
+    if (number === 0) return "white";
+    if (number >= 1 && number <= 7) return "red";
+    if (number >= 8 && number <= 14) return "black";
+
+    return "unknown";
+  };
+
+  const parseDeepHistoryDate = (value: unknown, rowIndex: number) => {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      return value.toISOString();
+    }
+
+    if (typeof value === "number") {
+      const excelDate = XLSX.SSF.parse_date_code(value);
+
+      if (excelDate) {
+        const date = new Date(
+          excelDate.y,
+          excelDate.m - 1,
+          excelDate.d,
+          excelDate.H,
+          excelDate.M,
+          Math.floor(excelDate.S),
+        );
+
+        if (!Number.isNaN(date.getTime())) {
+          return date.toISOString();
+        }
+      }
+    }
+
+    const raw = String(value ?? "").trim();
+
+    if (raw) {
+      const parsed = new Date(raw);
+
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString();
+      }
+    }
+
+    const fallbackDate = new Date();
+    fallbackDate.setSeconds(fallbackDate.getSeconds() - rowIndex);
+
+    return fallbackDate.toISOString();
+  };
+
+  const handleDeepHistoryFileImport = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+
+    event.target.value = "";
+
+    if (!file) return;
+
+    try {
+      setDeepHistoryImportStatus("reading");
+      setDeepHistoryImportMessage("Lendo planilha do histórico profundo...");
+
+      const buffer = await file.arrayBuffer();
+
+      const workbook = XLSX.read(buffer, {
+        type: "array",
+        cellDates: true,
+      });
+
+      const firstSheetName = workbook.SheetNames[0];
+      const firstSheet = workbook.Sheets[firstSheetName];
+
+      if (!firstSheet) {
+        throw new Error("Nenhuma aba encontrada na planilha.");
+      }
+
+      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet, {
+        defval: "",
+        raw: true,
+      });
+
+      const records = rows
+        .map((row, index) => {
+          const rawNumber = getDeepHistoryValue(row, [
+            "number",
+            "numero",
+            "número",
+            "roll",
+            "resultado",
+            "result",
+            "pedra",
+          ]);
+
+          const number = Number(
+            String(rawNumber ?? "")
+              .replace(",", ".")
+              .trim(),
+          );
+
+          if (!Number.isFinite(number) || number < 0 || number > 14) {
+            return null;
+          }
+
+          const rawColor = getDeepHistoryValue(row, [
+            "color",
+            "cor",
+            "colour",
+            "resultColor",
+            "resultadoCor",
+          ]);
+
+          const rawDate = getDeepHistoryValue(row, [
+            "createdAt",
+            "created_at",
+            "date",
+            "data",
+            "hora",
+            "horario",
+            "horário",
+            "timestamp",
+            "time",
+          ]);
+
+          const createdAt = parseDeepHistoryDate(rawDate, index);
+          const color = inferDeepHistoryColor(number, rawColor);
+
+          if (color === "unknown") return null;
+
+          return {
+            id: String(
+              getDeepHistoryValue(row, ["id", "gameId", "game_id"]) ??
+                `deep-xls-${file.name}-${index}-${createdAt}`,
+            ),
+            gameId: String(
+              getDeepHistoryValue(row, ["gameId", "game_id"]) ??
+                `deep-xls-${file.name}-${index}`,
+            ),
+            number,
+            color,
+            createdAt,
+            source: "B35AL Deep XLS Import",
+          };
+        })
+        .filter((record): record is NonNullable<typeof record> =>
+          Boolean(record),
+        );
+
+      setDeepHistoryImportSummary({
+        totalRows: rows.length,
+        validRows: records.length,
+        imported: 0,
+        skipped: 0,
+      });
+
+      if (records.length === 0) {
+        throw new Error(
+          "Nenhum giro válido encontrado. Use colunas como number/numero, color/cor e createdAt/data.",
+        );
+      }
+
+      setDeepHistoryImportStatus("importing");
+      setDeepHistoryImportMessage(
+        `Enviando ${records.length.toLocaleString("pt-BR")} giros para o histórico profundo...`,
+      );
+
+      const response = await fetch("/api/b35al-vip/import", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          records,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(errorText || "Erro ao importar histórico profundo.");
+      }
+
+      const result = await response.json();
+
+      const imported = Number(result?.imported ?? 0);
+      const skipped = Number(result?.skipped ?? 0);
+
+      setDeepHistoryImportSummary({
+        totalRows: rows.length,
+        validRows: records.length,
+        imported,
+        skipped,
+      });
+
+      setDeepHistoryImportStatus("success");
+      setDeepHistoryImportMessage(
+        `Importação concluída: ${imported.toLocaleString("pt-BR")} giros adicionados e ${skipped.toLocaleString("pt-BR")} ignorados.`,
+      );
+
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: getListVipSpinsQueryKey({
+            limit: LIVE_PANEL_DISPLAY_LIMIT,
+          }),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getListVipSpinsQueryKey({
+            limit: LIVE_BRAIN_HISTORY_LIMIT,
+          }),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getListVipSpinsQueryKey({
+            limit: DEEP_AI_HISTORY_LIMIT,
+          }),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getGetVipStatsQueryKey(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: getGetVipStatusQueryKey(),
+        }),
+      ]);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Erro desconhecido ao importar planilha.";
+
+      setDeepHistoryImportStatus("error");
+      setDeepHistoryImportMessage(message);
+    }
+  };
 
   /**
    * Histórico completo para o cérebro.
@@ -6195,6 +6490,134 @@ export default function Home() {
               A IA usa essa base apenas para cálculo profundo. Os 50k giros não
               são renderizados na tela para não travar o painel.
               {deepAiBrain.updating ? " Atualizando leitura..." : ""}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-3xl border-emerald-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-emerald-950/20 shadow-sm">
+          <CardHeader>
+            <SectionTitle
+              icon={Upload}
+              title="Importar Histórico Profundo"
+              subtitle="Adicione giros antigos por planilha XLS, XLSX ou CSV para fortalecer a base geral da IA."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Linhas lidas
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepHistoryImportSummary.totalRows.toLocaleString("pt-BR")}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Giros válidos
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepHistoryImportSummary.validRows.toLocaleString("pt-BR")}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">
+                  Importados
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepHistoryImportSummary.imported.toLocaleString("pt-BR")}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                  Ignorados
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepHistoryImportSummary.skipped.toLocaleString("pt-BR")}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                Formato aceito
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                A planilha pode usar colunas como{" "}
+                <span className="font-bold text-white">number</span>,{" "}
+                <span className="font-bold text-white">numero</span>,{" "}
+                <span className="font-bold text-white">color</span>,{" "}
+                <span className="font-bold text-white">cor</span>,{" "}
+                <span className="font-bold text-white">createdAt</span>,{" "}
+                <span className="font-bold text-white">data</span>,{" "}
+                <span className="font-bold text-white">hora</span> ou{" "}
+                <span className="font-bold text-white">horario</span>.
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                Se a cor não vier na planilha, o sistema deduz automaticamente:
+                0 = branco, 1 a 7 = vermelho, 8 a 14 = preto.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Status da importação
+                </p>
+
+                <p
+                  className={
+                    "mt-1 text-sm font-bold " +
+                    (deepHistoryImportStatus === "success"
+                      ? "text-emerald-300"
+                      : deepHistoryImportStatus === "error"
+                        ? "text-red-300"
+                        : deepHistoryImportStatus === "reading" ||
+                            deepHistoryImportStatus === "importing"
+                          ? "text-yellow-300"
+                          : "text-zinc-400")
+                  }
+                >
+                  {deepHistoryImportMessage}
+                </p>
+              </div>
+
+              <div>
+                <input
+                  id="deep-history-file-input"
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  disabled={
+                    deepHistoryImportStatus === "reading" ||
+                    deepHistoryImportStatus === "importing"
+                  }
+                  onChange={handleDeepHistoryFileImport}
+                />
+
+                <label
+                  htmlFor="deep-history-file-input"
+                  className={
+                    "inline-flex cursor-pointer items-center justify-center rounded-2xl px-5 py-3 text-sm font-black uppercase tracking-[0.16em] transition " +
+                    (deepHistoryImportStatus === "reading" ||
+                    deepHistoryImportStatus === "importing"
+                      ? "pointer-events-none border border-yellow-500/30 bg-yellow-500/10 text-yellow-200"
+                      : "border border-emerald-400/30 bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20")
+                  }
+                >
+                  {deepHistoryImportStatus === "reading"
+                    ? "Lendo planilha..."
+                    : deepHistoryImportStatus === "importing"
+                      ? "Importando..."
+                      : "Selecionar planilha"}
+                </label>
+              </div>
             </div>
           </CardContent>
         </Card>
