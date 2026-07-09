@@ -84,13 +84,21 @@ const REFETCH_INTERVAL = 4000;
  * não usar os 300 giros visuais como base do cérebro quando o backend entregar 3000.
  */
 const LIVE_PANEL_DISPLAY_LIMIT = 300;
+
+// Cérebro operacional: leitura do momento sem pesar a tela
 const LIVE_BRAIN_HISTORY_LIMIT = 3000;
+
+// Cérebro profundo: histórico geral da IA
+// Não renderizar esses giros na tela. Usar apenas para cálculo/resumo.
+const DEEP_AI_HISTORY_LIMIT = 50000;
+
+const HISTORY_REFETCH_INTERVAL = 12000;
+const DEEP_HISTORY_REFETCH_INTERVAL = 60000;
 
 // Compatibilidade com nomes antigos.
 const LIVE_HISTORY_LIMIT = LIVE_PANEL_DISPLAY_LIMIT;
 const FULL_HISTORY_LIMIT = LIVE_BRAIN_HISTORY_LIMIT;
 
-const HISTORY_REFETCH_INTERVAL = 12000;
 const LIVE_PULLERS_WINDOW_MS = 3 * 60 * 60 * 1000;
 const GREEN_VALIDATION_HOUSES = 3;
 const TZ = "America/Sao_Paulo";
@@ -1282,6 +1290,233 @@ export default function Home() {
       },
     },
   );
+
+  const { data: brainHistorySpins } = useListVipSpins(
+    { limit: LIVE_BRAIN_HISTORY_LIMIT },
+    {
+      query: {
+        queryKey: getListVipSpinsQueryKey({ limit: LIVE_BRAIN_HISTORY_LIMIT }),
+        refetchInterval: HISTORY_REFETCH_INTERVAL,
+        staleTime: 5000,
+        refetchOnWindowFocus: false,
+      },
+    },
+  );
+
+  const {
+    data: deepHistorySpins,
+    isLoading: deepHistoryLoading,
+    isFetching: deepHistoryFetching,
+  } = useListVipSpins(
+    { limit: DEEP_AI_HISTORY_LIMIT },
+    {
+      query: {
+        queryKey: getListVipSpinsQueryKey({ limit: DEEP_AI_HISTORY_LIMIT }),
+        refetchInterval: DEEP_HISTORY_REFETCH_INTERVAL,
+        staleTime: 30000,
+        refetchOnWindowFocus: false,
+      },
+    },
+  );
+
+  const deepHistoryRows = useMemo(() => {
+    const raw =
+      (deepHistorySpins as any)?.spins ??
+      (deepHistorySpins as any)?.items ??
+      (deepHistorySpins as any)?.data ??
+      [];
+
+    if (!Array.isArray(raw)) return [];
+
+    return raw.slice(0, DEEP_AI_HISTORY_LIMIT);
+  }, [deepHistorySpins]);
+
+  const deepAiBrain = useMemo(() => {
+    const rows = deepHistoryRows;
+
+    const getSpinNumber = (spin: any) => {
+      const raw =
+        spin?.number ??
+        spin?.roll ??
+        spin?.value ??
+        spin?.result ??
+        spin?.colorNumber ??
+        -1;
+
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : -1;
+    };
+
+    const getSpinColor = (spin: any) => {
+      return String(
+        spin?.color ?? spin?.colour ?? spin?.resultColor ?? "",
+      ).toLowerCase();
+    };
+
+    const isWhiteSpin = (spin: any) => {
+      const number = getSpinNumber(spin);
+      const color = getSpinColor(spin);
+
+      return number === 0 || color === "white" || color === "branco";
+    };
+
+    const getSpinDate = (spin: any) => {
+      const raw =
+        spin?.createdAt ??
+        spin?.created_at ??
+        spin?.time ??
+        spin?.timestamp ??
+        spin?.date ??
+        spin?.created;
+
+      if (!raw) return null;
+
+      const date = new Date(raw);
+      if (!Number.isNaN(date.getTime())) return date;
+
+      return null;
+    };
+
+    const totalSpins = rows.length;
+    const whiteRows = rows.filter(isWhiteSpin);
+    const totalWhites = whiteRows.length;
+    const whitePercent = totalSpins > 0 ? (totalWhites / totalSpins) * 100 : 0;
+
+    const hourMap = new Map<
+      number,
+      {
+        hour: number;
+        totalSpins: number;
+        totalWhites: number;
+        minutes: number[];
+        pullers: Record<string, number>;
+      }
+    >();
+
+    for (let hour = 0; hour < 24; hour += 1) {
+      hourMap.set(hour, {
+        hour,
+        totalSpins: 0,
+        totalWhites: 0,
+        minutes: [],
+        pullers: {},
+      });
+    }
+
+    rows.forEach((spin: any, index: number) => {
+      const date = getSpinDate(spin);
+      if (!date) return;
+
+      const hour = date.getHours();
+      const minute = date.getMinutes();
+
+      const bucket = hourMap.get(hour);
+      if (!bucket) return;
+
+      bucket.totalSpins += 1;
+
+      if (isWhiteSpin(spin)) {
+        bucket.totalWhites += 1;
+        bucket.minutes.push(minute);
+
+        const previousSpin = rows[index + 1];
+        const puller = getSpinNumber(previousSpin);
+
+        if (puller >= 0) {
+          const key = String(puller);
+          bucket.pullers[key] = (bucket.pullers[key] ?? 0) + 1;
+        }
+      }
+    });
+
+    const hourlyRows = Array.from(hourMap.values()).map((row) => {
+      const whitePercentByHour =
+        row.totalSpins > 0 ? (row.totalWhites / row.totalSpins) * 100 : 0;
+
+      const topPullers = Object.entries(row.pullers)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([number, count]) => ({
+          number,
+          count,
+        }));
+
+      return {
+        ...row,
+        whitePercent: whitePercentByHour,
+        topPullers,
+      };
+    });
+
+    const hottestHours = [...hourlyRows]
+      .filter((row) => row.totalSpins > 0)
+      .sort((a, b) => b.totalWhites - a.totalWhites)
+      .slice(0, 3);
+
+    const coldestHours = [...hourlyRows]
+      .filter((row) => row.totalSpins > 0)
+      .sort((a, b) => a.totalWhites - b.totalWhites)
+      .slice(0, 3);
+
+    const minuteMap = new Map<number, number>();
+
+    whiteRows.forEach((spin: any) => {
+      const date = getSpinDate(spin);
+      if (!date) return;
+
+      const minute = date.getMinutes();
+      minuteMap.set(minute, (minuteMap.get(minute) ?? 0) + 1);
+    });
+
+    const strongestMinutes = Array.from(minuteMap.entries())
+      .map(([minute, count]) => ({
+        minute,
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    let postWhiteUntil4 = 0;
+
+    rows.forEach((spin: any, index: number) => {
+      if (!isWhiteSpin(spin)) return;
+
+      const nextFour = rows.slice(Math.max(0, index - 4), index);
+      const foundReturn = nextFour.some(isWhiteSpin);
+
+      if (foundReturn) postWhiteUntil4 += 1;
+    });
+
+    const postWhiteReturnPercent =
+      totalWhites > 0 ? (postWhiteUntil4 / totalWhites) * 100 : 0;
+
+    let strength = 0;
+
+    if (totalSpins >= 10000) strength += 20;
+    if (totalSpins >= 30000) strength += 20;
+    if (totalSpins >= 50000) strength += 20;
+    if (totalWhites >= 500) strength += 15;
+    if (strongestMinutes.length >= 5) strength += 10;
+    if (hottestHours.length >= 3) strength += 10;
+    if (postWhiteReturnPercent >= 8) strength += 5;
+
+    strength = Math.min(100, strength);
+
+    return {
+      totalSpins,
+      totalWhites,
+      whitePercent,
+      hourlyRows,
+      hottestHours,
+      coldestHours,
+      strongestMinutes,
+      postWhiteUntil4,
+      postWhiteReturnPercent,
+      strength,
+      ready: totalSpins >= 10000,
+      updating: deepHistoryLoading || deepHistoryFetching,
+    };
+  }, [deepHistoryRows, deepHistoryLoading, deepHistoryFetching]);
 
   /**
    * Histórico completo para o cérebro.
@@ -5847,6 +6082,10 @@ export default function Home() {
               </div>
             </div>
           </CardContent>
+        </Card>
+
+        <Card className="rounded-3xl border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-sm">
+          {/* CARD NOVO CÉREBRO PROFUNDO IA */}
         </Card>
 
         <Card className="rounded-3xl border-white/10 bg-[#080808]/90 shadow-sm">
