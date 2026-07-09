@@ -1770,40 +1770,60 @@ export default function Home() {
       }
 
       setDeepHistoryImportStatus("importing");
-      setDeepHistoryImportMessage(
-        `Enviando ${records.length.toLocaleString("pt-BR")} giros para o histórico profundo...`,
-      );
 
-      const response = await fetch("/api/b35al-vip/import", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          records,
-        }),
-      });
+      const chunkSize = 1000;
+      let importedTotal = 0;
+      let skippedTotal = 0;
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(errorText || "Erro ao importar histórico profundo.");
+      for (let start = 0; start < records.length; start += chunkSize) {
+        const chunk = records.slice(start, start + chunkSize);
+        const currentChunk = Math.floor(start / chunkSize) + 1;
+        const totalChunks = Math.ceil(records.length / chunkSize);
+
+        setDeepHistoryImportMessage(
+          `Importando lote ${currentChunk}/${totalChunks}... ${start.toLocaleString(
+            "pt-BR",
+          )} de ${records.length.toLocaleString("pt-BR")} giros processados.`,
+        );
+
+        const response = await fetch("/api/b35al-vip/import", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            records: chunk,
+          }),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(
+            errorText ||
+              `Erro ao importar lote ${currentChunk}/${totalChunks}.`,
+          );
+        }
+
+        const result = await response.json();
+
+        importedTotal += Number(result?.imported ?? 0);
+        skippedTotal += Number(result?.skipped ?? 0);
+
+        setDeepHistoryImportSummary({
+          totalRows: rows.length,
+          validRows: records.length,
+          imported: importedTotal,
+          skipped: skippedTotal,
+        });
       }
-
-      const result = await response.json();
-
-      const imported = Number(result?.imported ?? 0);
-      const skipped = Number(result?.skipped ?? 0);
-
-      setDeepHistoryImportSummary({
-        totalRows: rows.length,
-        validRows: records.length,
-        imported,
-        skipped,
-      });
 
       setDeepHistoryImportStatus("success");
       setDeepHistoryImportMessage(
-        `Importação concluída: ${imported.toLocaleString("pt-BR")} giros adicionados e ${skipped.toLocaleString("pt-BR")} ignorados.`,
+        `Importação concluída: ${importedTotal.toLocaleString(
+          "pt-BR",
+        )} giros adicionados e ${skippedTotal.toLocaleString(
+          "pt-BR",
+        )} ignorados.`,
       );
 
       await Promise.all([
