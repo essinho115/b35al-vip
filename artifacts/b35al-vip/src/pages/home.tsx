@@ -1562,6 +1562,195 @@ export default function Home() {
     };
   }, [deepHistoryRows, deepHistoryLoading, deepHistoryFetching]);
 
+  const deepWhiteHistoryMap = useMemo(() => {
+    const rows = deepHistoryRows;
+
+    const getSpinNumber = (spin: any) => {
+      const raw =
+        spin?.number ??
+        spin?.roll ??
+        spin?.value ??
+        spin?.result ??
+        spin?.colorNumber ??
+        -1;
+
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : -1;
+    };
+
+    const getSpinColor = (spin: any) => {
+      return String(
+        spin?.color ?? spin?.colour ?? spin?.resultColor ?? "",
+      ).toLowerCase();
+    };
+
+    const isWhite = (spin: any) => {
+      const number = getSpinNumber(spin);
+      const color = getSpinColor(spin);
+
+      return number === 0 || color === "white" || color === "branco";
+    };
+
+    const getSpinDate = (spin: any) => {
+      const raw =
+        spin?.createdAt ??
+        spin?.created_at ??
+        spin?.time ??
+        spin?.timestamp ??
+        spin?.date ??
+        spin?.created;
+
+      if (!raw) return null;
+
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime())) return null;
+
+      return date;
+    };
+
+    const hourMap = new Map<
+      number,
+      {
+        hour: number;
+        totalSpins: number;
+        totalWhites: number;
+        whitePercent: number;
+        minutes: number[];
+      }
+    >();
+
+    const minuteMap = new Map<number, number>();
+    const pullerMap = new Map<number, number>();
+
+    for (let hour = 0; hour < 24; hour += 1) {
+      hourMap.set(hour, {
+        hour,
+        totalSpins: 0,
+        totalWhites: 0,
+        whitePercent: 0,
+        minutes: [],
+      });
+    }
+
+    for (let minute = 0; minute < 60; minute += 1) {
+      minuteMap.set(minute, 0);
+    }
+
+    rows.forEach((spin: any, index: number) => {
+      const date = getSpinDate(spin);
+      if (!date) return;
+
+      const hour = date.getHours();
+      const minute = date.getMinutes();
+
+      const hourBucket = hourMap.get(hour);
+      if (hourBucket) {
+        hourBucket.totalSpins += 1;
+      }
+
+      if (!isWhite(spin)) return;
+
+      if (hourBucket) {
+        hourBucket.totalWhites += 1;
+        hourBucket.minutes.push(minute);
+      }
+
+      minuteMap.set(minute, (minuteMap.get(minute) ?? 0) + 1);
+
+      // A API vem em ordem decrescente: newest first.
+      // Então index + 1 representa a pedra anterior no tempo.
+      const previousSpin = rows[index + 1];
+      const previousNumber = getSpinNumber(previousSpin);
+
+      if (previousNumber > 0 && previousNumber <= 14) {
+        pullerMap.set(previousNumber, (pullerMap.get(previousNumber) ?? 0) + 1);
+      }
+    });
+
+    const hourlyRows = Array.from(hourMap.values()).map((row) => ({
+      ...row,
+      whitePercent:
+        row.totalSpins > 0 ? (row.totalWhites / row.totalSpins) * 100 : 0,
+    }));
+
+    const strongestHours = [...hourlyRows]
+      .filter((row) => row.totalSpins > 0)
+      .sort((a, b) => b.totalWhites - a.totalWhites)
+      .slice(0, 6);
+
+    const weakestHours = [...hourlyRows]
+      .filter((row) => row.totalSpins > 0)
+      .sort((a, b) => a.totalWhites - b.totalWhites)
+      .slice(0, 6);
+
+    const strongestMinutes = Array.from(minuteMap.entries())
+      .map(([minute, count]) => ({
+        minute,
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12);
+
+    const weakestMinutes = Array.from(minuteMap.entries())
+      .map(([minute, count]) => ({
+        minute,
+        count,
+      }))
+      .sort((a, b) => a.count - b.count)
+      .slice(0, 12);
+
+    const topPullers = Array.from(pullerMap.entries())
+      .map(([number, count]) => ({
+        number,
+        count,
+        percent:
+          deepAiBrain.totalWhites > 0
+            ? (count / deepAiBrain.totalWhites) * 100
+            : 0,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    const currentHour = new Date().getHours();
+    const currentHourProfile = hourlyRows.find(
+      (row) => row.hour === currentHour,
+    );
+
+    const averageWhitesPerHour =
+      deepAiBrain.totalWhites > 0 ? deepAiBrain.totalWhites / 24 : 0;
+
+    const currentHourPressure =
+      currentHourProfile && averageWhitesPerHour > 0
+        ? (currentHourProfile.totalWhites / averageWhitesPerHour) * 100
+        : 0;
+
+    let currentHourLabel = "hora sem leitura suficiente";
+
+    if (currentHourPressure >= 135) {
+      currentHourLabel = "hora historicamente muito forte";
+    } else if (currentHourPressure >= 110) {
+      currentHourLabel = "hora acima da média histórica";
+    } else if (currentHourPressure >= 85) {
+      currentHourLabel = "hora dentro da média histórica";
+    } else if (currentHourPressure > 0) {
+      currentHourLabel = "hora abaixo da média histórica";
+    }
+
+    return {
+      totalBase: rows.length,
+      strongestHours,
+      weakestHours,
+      strongestMinutes,
+      weakestMinutes,
+      topPullers,
+      currentHour,
+      currentHourProfile,
+      averageWhitesPerHour,
+      currentHourPressure,
+      currentHourLabel,
+    };
+  }, [deepHistoryRows, deepAiBrain.totalWhites]);
+
   const normalizeDeepHistoryKey = (value: unknown) =>
     String(value ?? "")
       .normalize("NFD")
@@ -6638,6 +6827,189 @@ export default function Home() {
                       : "Selecionar planilha"}
                 </label>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-3xl border-cyan-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-cyan-950/20 shadow-sm">
+          <CardHeader>
+            <SectionTitle
+              icon={Brain}
+              title="Mapa Histórico do Branco"
+              subtitle="Leitura profunda dos horários, minutos e puxadores mais fortes com base no histórico geral da IA."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <div className="grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                  Base analisada
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepWhiteHistoryMap.totalBase.toLocaleString("pt-BR")}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  giros no mapa histórico
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Hora atual
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {String(deepWhiteHistoryMap.currentHour).padStart(2, "0")}h
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  {deepWhiteHistoryMap.currentHourLabel}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Brancos nessa hora
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {(
+                    deepWhiteHistoryMap.currentHourProfile?.totalWhites ?? 0
+                  ).toLocaleString("pt-BR")}
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  média/hora:{" "}
+                  {deepWhiteHistoryMap.averageWhitesPerHour.toFixed(1)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-cyan-500/20 bg-black/30 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                  Pressão histórica
+                </p>
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepWhiteHistoryMap.currentHourPressure.toFixed(0)}%
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  comparação da hora atual contra a média
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                  Horas mais fortes do branco
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {deepWhiteHistoryMap.strongestHours.map((row) => (
+                    <span
+                      key={row.hour}
+                      className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-100"
+                    >
+                      {String(row.hour).padStart(2, "0")}h ·{" "}
+                      {row.totalWhites.toLocaleString("pt-BR")} ⚪ ·{" "}
+                      {row.whitePercent.toFixed(2)}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Horas mais frias
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {deepWhiteHistoryMap.weakestHours.map((row) => (
+                    <span
+                      key={row.hour}
+                      className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-bold text-zinc-300"
+                    >
+                      {String(row.hour).padStart(2, "0")}h ·{" "}
+                      {row.totalWhites.toLocaleString("pt-BR")} ⚪ ·{" "}
+                      {row.whitePercent.toFixed(2)}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-2">
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                  Minutos mais fortes
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {deepWhiteHistoryMap.strongestMinutes.map((row) => (
+                    <span
+                      key={row.minute}
+                      className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-100"
+                    >
+                      {String(row.minute).padStart(2, "0")} ·{" "}
+                      {row.count.toLocaleString("pt-BR")}x
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Minutos mais frios
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {deepWhiteHistoryMap.weakestMinutes.map((row) => (
+                    <span
+                      key={row.minute}
+                      className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-bold text-zinc-300"
+                    >
+                      {String(row.minute).padStart(2, "0")} ·{" "}
+                      {row.count.toLocaleString("pt-BR")}x
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                Top puxadores históricos antes do branco
+              </p>
+
+              <div className="mt-3 grid gap-2 md:grid-cols-5">
+                {deepWhiteHistoryMap.topPullers.map((row) => (
+                  <div
+                    key={row.number}
+                    className="rounded-2xl border border-white/10 bg-white/[0.035] p-3"
+                  >
+                    <p className="text-xl font-black text-white">
+                      {row.number}
+                    </p>
+
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {row.count.toLocaleString("pt-BR")}x antes do branco
+                    </p>
+
+                    <p className="mt-1 text-[11px] font-bold text-cyan-300">
+                      {row.percent.toFixed(1)}% da base branca
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                Leitura do mapa
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                Esse mapa não usa só os últimos 3.000 giros. Ele cruza o
+                histórico profundo da IA para mostrar onde o branco mais
+                apareceu, quais minutos têm repetição histórica e quais pedras
+                mais surgiram antes do branco.
+              </p>
             </div>
           </CardContent>
         </Card>
