@@ -228,7 +228,7 @@ export const ExportVipSpinsResponse = zod.object({
  * Returns the most recent spins (all colors), newest first
  * @summary Recent spins
  */
-export const listVipSpinsQueryLimitMax = 10000;
+export const listVipSpinsQueryLimitMax = 50000;
 
 
 

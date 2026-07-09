@@ -9,7 +9,7 @@
 export type ListVipSpinsParams = {
 /**
  * @minimum 1
- * @maximum 10000
+ * @maximum 50000
  */
 limit?: number;
 };
