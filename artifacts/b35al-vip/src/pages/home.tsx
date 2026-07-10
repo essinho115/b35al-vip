@@ -14,6 +14,9 @@ import {
   saveBrainWeights,
 } from "@/components/b35-premium";
 import React, { useEffect, useMemo, useState } from "react";
+const [whiteConfettiBurst, setWhiteConfettiBurst] = useState(0);
+const [lastCelebratedWhiteKey, setLastCelebratedWhiteKey] = useState("");
+const [whiteConfettiReady, setWhiteConfettiReady] = useState(false);
 import * as XLSX from "xlsx";
 import {
   useGetVipStatus,
@@ -101,7 +104,7 @@ const LIVE_HISTORY_LIMIT = LIVE_PANEL_DISPLAY_LIMIT;
 const FULL_HISTORY_LIMIT = LIVE_BRAIN_HISTORY_LIMIT;
 
 const LIVE_PULLERS_WINDOW_MS = 3 * 60 * 60 * 1000;
-const GREEN_VALIDATION_HOUSES = 3;
+const GREEN_VALIDATION_HOUSES = 2;
 const TZ = "America/Sao_Paulo";
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", {
@@ -824,7 +827,7 @@ function moduleStrengthColor(strength: number) {
   if (strength >= 85) return "text-blue-400";
   if (strength >= 65) return "text-green-400";
   if (strength >= 50) return "text-yellow-400";
-  return "text-muted-foreground";
+  return "text-zinc-400";
 }
 
 function getListStatusFromDistance(distance: number) {
@@ -844,7 +847,7 @@ function getListStatusClass(status: string) {
   }
 
   if (status === "passou") {
-    return "border-white/10 bg-white/[0.035] text-muted-foreground";
+    return "border-white/10 bg-white/[0.035] text-zinc-400";
   }
 
   return "border-blue-500/25 bg-blue-500/10 text-blue-300";
@@ -1000,7 +1003,7 @@ function getSignalStatusClass(status: string) {
     return "border-blue-500/35 bg-blue-500/10 text-blue-300 shadow-[0_0_35px_rgba(59,130,246,0.12)]";
   }
 
-  return "border-white/10 bg-white/[0.035] text-muted-foreground";
+  return "border-white/10 bg-white/[0.035] text-zinc-400";
 }
 
 function getSignalAccent(status: string) {
@@ -1057,7 +1060,7 @@ function DistributionChart({
 }) {
   if (!data || data.length === 0) {
     return (
-      <div className="h-[110px] flex items-center justify-center text-muted-foreground text-xs">
+      <div className="h-[110px] flex items-center justify-center text-zinc-400 text-xs">
         Sem dados
       </div>
     );
@@ -1067,7 +1070,7 @@ function DistributionChart({
 
   return (
     <div className="flex flex-col gap-2 w-full">
-      <div className="text-[10px] font-mono text-muted-foreground flex justify-between uppercase tracking-widest">
+      <div className="text-[10px] font-mono text-zinc-400 flex justify-between uppercase tracking-widest">
         <span>{label}</span>
       </div>
 
@@ -1104,7 +1107,7 @@ function DistributionChart({
         })}
       </div>
 
-      <div className="flex justify-between text-[10px] text-muted-foreground font-mono mt-1">
+      <div className="flex justify-between text-[10px] text-zinc-400 font-mono mt-1">
         <span>0</span>
         <span>{Math.floor(maxBuckets / 2)}</span>
         <span>{maxBuckets - 1}</span>
@@ -1148,19 +1151,19 @@ function ModuleCard({ mod }: { mod: B35Module }) {
           ) : (
             <Badge
               variant="outline"
-              className="text-[9px] font-mono uppercase shrink-0 gap-1 text-muted-foreground border-border"
+              className="text-[9px] font-mono uppercase shrink-0 gap-1 text-zinc-400 border-border"
             >
               <Circle className="h-3 w-3" /> Inativo
             </Badge>
           )}
         </div>
 
-        <p className="text-[11px] text-muted-foreground leading-snug">
+        <p className="text-[11px] text-zinc-400 leading-snug">
           {mod.description}
         </p>
 
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-zinc-400">
             <span>Índice</span>
             <span className={`font-black ${moduleStrengthColor(mod.strength)}`}>
               {mod.strength}/100
@@ -1187,13 +1190,13 @@ function ModuleCard({ mod }: { mod: B35Module }) {
           <div className="border-t border-border/50 pt-2">
             <button
               onClick={() => setOpen((v) => !v)}
-              className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+              className="text-[10px] font-mono uppercase tracking-widest text-zinc-400 hover:text-foreground transition-colors"
             >
               {open ? "Ocultar detalhes" : "Ver detalhes"}
             </button>
 
             {open && (
-              <div className="mt-2 font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all bg-[#0a0a0a] rounded p-2 max-h-40 overflow-y-auto custom-scrollbar">
+              <div className="mt-2 font-mono text-[10px] text-zinc-400 whitespace-pre-wrap break-all bg-[#0a0a0a] rounded p-2 max-h-40 overflow-y-auto custom-scrollbar">
                 {JSON.stringify(mod.details, null, 2)}
               </div>
             )}
@@ -1232,7 +1235,7 @@ function PremiumMiniCard({
     <div
       className={`rounded-2xl border ${accentClass} px-4 py-3 shadow-[0_0_25px_rgba(0,0,0,0.22)]`}
     >
-      <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
+      <div className="text-[9px] text-zinc-400 font-mono uppercase tracking-widest">
         {label}
       </div>
 
@@ -1241,10 +1244,90 @@ function PremiumMiniCard({
       </div>
 
       {detail && (
-        <div className="mt-1 text-[10px] text-muted-foreground leading-snug">
+        <div className="mt-1 text-[10px] text-zinc-400 leading-snug">
           {detail}
         </div>
       )}
+    </div>
+  );
+}
+function WhiteConfettiOverlay({ burstKey }: { burstKey: number }) {
+  if (burstKey <= 0) return null;
+
+  const particles = Array.from({ length: 90 }, (_, index) => {
+    const left = Math.round((index * 37) % 100);
+    const delay = ((index * 11) % 38) / 100;
+    const duration = 1.9 + ((index * 7) % 9) / 10;
+    const size = 5 + ((index * 5) % 10);
+    const drift = (index % 2 === 0 ? 1 : -1) * (18 + ((index * 13) % 62));
+
+    const color =
+      index % 5 === 0
+        ? "bg-white"
+        : index % 5 === 1
+          ? "bg-yellow-300"
+          : index % 5 === 2
+            ? "bg-amber-400"
+            : index % 5 === 3
+              ? "bg-emerald-300"
+              : "bg-zinc-200";
+
+    return (
+      <span
+        key={`${burstKey}-${index}`}
+        className={
+          "absolute top-[-24px] rounded-sm opacity-0 shadow-[0_0_14px_rgba(251,191,36,0.35)] " +
+          color
+        }
+        style={{
+          left: `${left}%`,
+          width: `${size}px`,
+          height: `${Math.max(4, Math.round(size * 0.55))}px`,
+          animation: `b35WhiteConfettiFall ${duration}s ease-out ${delay}s forwards`,
+          ["--b35-confetti-drift" as any]: `${drift}px`,
+          transform: `rotate(${index * 17}deg)`,
+        }}
+      />
+    );
+  });
+
+  return (
+    <div
+      key={burstKey}
+      className="pointer-events-none fixed inset-0 z-[9999] overflow-hidden"
+      aria-hidden="true"
+    >
+      <style>
+        {`
+          @keyframes b35WhiteConfettiFall {
+            0% {
+              opacity: 0;
+              transform: translate3d(0, -40px, 0) rotate(0deg) scale(0.8);
+            }
+
+            8% {
+              opacity: 1;
+            }
+
+            78% {
+              opacity: 1;
+            }
+
+            100% {
+              opacity: 0;
+              transform: translate3d(var(--b35-confetti-drift), 110vh, 0) rotate(760deg) scale(1);
+            }
+          }
+        `}
+      </style>
+
+      <div className="absolute inset-x-0 top-6 flex justify-center">
+        <div className="rounded-full border border-amber-300/30 bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[0.26em] text-amber-100 shadow-[0_0_45px_rgba(251,191,36,0.24)] backdrop-blur-md">
+          Branco confirmado
+        </div>
+      </div>
+
+      {particles}
     </div>
   );
 }
@@ -1868,14 +1951,21 @@ export default function Home() {
     let label = "Histórico neutro";
     let modifier = 0;
 
+    const hasStrongHistoricalPuller = Boolean(pullerHit) && pullerScore >= 75;
+    const hasStrongPostWhite = postWhiteScore >= 72;
+    const hasHistoricalConfluence =
+      hasStrongHistoricalPuller ||
+      (hasStrongPostWhite && score >= 60) ||
+      (strongestHourHit && (strongestMinuteHit || pullerHit));
+
     if (score >= 82 && strongestHourHit && (strongestMinuteHit || pullerHit)) {
       decision = "premium";
       label = "Confluência histórica premium";
       modifier = 14;
-    } else if (score >= 68) {
+    } else if (score >= 68 || (score >= 62 && hasHistoricalConfluence)) {
       decision = "reforca";
       label = "Histórico profundo reforça";
-      modifier = 9;
+      modifier = score >= 68 ? 9 : 7;
     } else if (score <= 42 || (weakestHourHit && weakestMinuteHit)) {
       decision = "reduz";
       label = "Histórico profundo reduz";
@@ -1970,6 +2060,49 @@ export default function Home() {
       pullerHit,
     };
   }, [deepAiBrain, deepWhiteHistoryMap, spins]);
+
+  const deepAdjustedWhiteDecision = useMemo(() => {
+    const historicalScore = Number(deepBrainInfluence?.score ?? 0);
+    const safeHistoricalScore = Number.isFinite(historicalScore)
+      ? Math.max(0, Math.min(100, Math.round(historicalScore)))
+      : 0;
+
+    const rawModifier = Number(deepBrainInfluence?.modifier ?? 0);
+
+    const historicalModifier = Number.isFinite(rawModifier)
+      ? Math.max(-12, Math.min(14, Math.round(rawModifier)))
+      : 0;
+
+    const finalScore = Math.max(
+      0,
+      Math.min(100, Math.round(safeHistoricalScore + historicalModifier)),
+    );
+
+    let label = "AGUARDAR";
+
+    if (finalScore >= 85 && historicalModifier > 0) {
+      label = "CONFLUÊNCIA PREMIUM";
+    } else if (finalScore >= 75) {
+      label = "OBSERVAÇÃO FORTE";
+    } else if (finalScore >= 60) {
+      label = "OBSERVAR";
+    } else if (historicalModifier < 0) {
+      label = "SEGURAR";
+    }
+
+    const modifierLabel =
+      historicalModifier > 0
+        ? `+${historicalModifier}`
+        : String(historicalModifier);
+
+    return {
+      historicalScore: safeHistoricalScore,
+      historicalModifier,
+      modifierLabel,
+      finalScore,
+      label,
+    };
+  }, [deepBrainInfluence]);
 
   const normalizeDeepHistoryKey = (value: unknown) =>
     String(value ?? "")
@@ -2832,6 +2965,15 @@ export default function Home() {
     .sort((a, b) => a.number - b.number)
     .slice(0, 10);
 
+  const confidencePullers3h = [
+    ...relevantPullers.slice(0, 4).map((item) => {
+      return `Puxador ${item.number} • ${item.count}x nas últimas 3h`;
+    }),
+    ...supporterPullers.slice(0, 2).map((item) => {
+      return `Apoiador ${item.number} • ${item.count}x nas últimas 3h`;
+    }),
+  ].slice(0, 4);
+
   const universalPullerDetails = universalPullers.map((number) => {
     const count = pullerCounts[number] ?? 0;
 
@@ -3515,7 +3657,52 @@ export default function Home() {
         String(target.score),
     }));
 
-  const cockpitNextTarget = calculatorTargetRowsForPanel[0] ?? null;
+  const isOperationalCockpitTarget = (target: any) => {
+    if (!target) return false;
+
+    const distance = toNumber(target.distance, 999);
+    const score = toNumber(target.score, 0);
+
+    const hasPuller = Boolean(target.hasPuller);
+    const inMentorList = Boolean(target.inMentorList);
+
+    const forceText = String(
+      target.forceLabel ??
+        target.status ??
+        target.decision ??
+        target.action ??
+        "",
+    ).toLowerCase();
+
+    const hasStrongText =
+      forceText.includes("forte") ||
+      forceText.includes("premium") ||
+      forceText.includes("entra") ||
+      forceText.includes("validar");
+
+    if (distance < 0) return false;
+
+    // Alvo colado no minuto precisa ter qualidade real.
+    if (distance <= 2) {
+      return score >= 75 && (hasPuller || inMentorList || hasStrongText);
+    }
+
+    // Alvo muito próximo ainda precisa ter confluência.
+    if (distance <= 5) {
+      return score >= 68 && (hasPuller || inMentorList || hasStrongText);
+    }
+
+    // Alvo dentro da janela de 10 min precisa ter força mínima.
+    if (distance <= 10) {
+      return score >= 60 || hasPuller || inMentorList || hasStrongText;
+    }
+
+    // Alvo futuro pode ficar no radar, mas não pode ser lixo.
+    return score >= 55;
+  };
+
+  const cockpitNextTarget =
+    calculatorTargetRowsForPanel.find(isOperationalCockpitTarget) ?? null;
 
   const getMasterValue = (row: any, keys: string[]) => {
     if (!row) return null;
@@ -3673,6 +3860,76 @@ export default function Home() {
   const cockpitTargetScore = cockpitNextTarget
     ? toNumber(cockpitNextTarget.score, 0)
     : 0;
+
+  const cockpitTargetConcepts = useMemo(() => {
+    if (!cockpitNextTarget) {
+      return ["Sem alvo ativo no momento."];
+    }
+
+    const concepts: string[] = [];
+
+    concepts.push("Janela válida: casa 0, G1 e G2. Casa 3 já é RED.");
+
+    if (cockpitTargetDistance < 0) {
+      concepts.push("Alvo vencido: precisa aguardar nova leitura.");
+    } else if (cockpitTargetDistance === 0) {
+      concepts.push("Alvo no minuto atual: validar casa 0, 1, 2 e 3.");
+    } else if (cockpitTargetDistance <= 3) {
+      concepts.push(
+        `Janela crítica próxima: faltam ${cockpitTargetDistance} min.`,
+      );
+    } else {
+      concepts.push(
+        `Aguardando aproximação: faltam ${cockpitTargetDistance} min.`,
+      );
+    }
+
+    concepts.push(`Score do alvo: ${cockpitTargetScore.toFixed(0)}%.`);
+
+    concepts.push(
+      `Score final ajustado: ${deepAdjustedWhiteDecision.finalScore}%.`,
+    );
+
+    if (deepAdjustedWhiteDecision.historicalModifier > 0) {
+      concepts.push(
+        `Histórico profundo reforça: ${deepAdjustedWhiteDecision.modifierLabel}.`,
+      );
+    } else if (deepAdjustedWhiteDecision.historicalModifier < 0) {
+      concepts.push(
+        `Histórico profundo reduz: ${deepAdjustedWhiteDecision.modifierLabel}.`,
+      );
+    } else {
+      concepts.push("Histórico profundo neutro no alvo atual.");
+    }
+
+    if (deepBrainInfluence.pullerScore >= 75) {
+      concepts.push(
+        `Puxador histórico forte: ${deepBrainInfluence.pullerScore}%.`,
+      );
+    }
+
+    if (deepBrainInfluence.postWhiteScore >= 70) {
+      concepts.push(
+        `Pós-branco relevante: ${deepBrainInfluence.postWhiteScore}%.`,
+      );
+    }
+
+    if (Array.isArray(cockpitNextTarget.reasons)) {
+      cockpitNextTarget.reasons.slice(0, 3).forEach((reason) => {
+        if (reason && !concepts.includes(String(reason))) {
+          concepts.push(String(reason));
+        }
+      });
+    }
+
+    return concepts.slice(0, 8);
+  }, [
+    cockpitNextTarget,
+    cockpitTargetDistance,
+    cockpitTargetScore,
+    deepAdjustedWhiteDecision,
+    deepBrainInfluence,
+  ]);
 
   const cockpitPanelScore = clampStrength(panelScore);
 
@@ -4108,6 +4365,534 @@ export default function Home() {
       };
     },
   );
+
+  const cockpitAuditLastResults = useMemo(() => {
+    const normalizeAuditText = (value: unknown) =>
+      String(value ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+
+    const formatAuditTime = (row: any) => {
+      const rawDate =
+        row?.createdAt ??
+        row?.created_at ??
+        row?.startedAt ??
+        row?.confirmedAt ??
+        row?.finishedAt ??
+        row?.updatedAt ??
+        row?.timestamp ??
+        row?.date ??
+        row?.time;
+
+      const parsed = new Date(rawDate).getTime();
+
+      if (!Number.isFinite(parsed)) return "—:—";
+
+      const date = new Date(parsed);
+
+      return (
+        String(date.getHours()).padStart(2, "0") +
+        ":" +
+        String(date.getMinutes()).padStart(2, "0")
+      );
+    };
+
+    const seen = new Set<string>();
+
+    return (Array.isArray(greenAuditRows) ? greenAuditRows : [])
+      .map((row: any) => {
+        const auditText = normalizeAuditText(JSON.stringify(row ?? {}));
+        const auditTime = formatAuditTime(row);
+
+        const hasRed =
+          auditText.includes("RED") ||
+          auditText.includes("NAO CONFIRMOU") ||
+          auditText.includes("NAO CONFIRMADO") ||
+          auditText.includes("SEM CONFIRMAR") ||
+          auditText.includes("SEM VALIDAR") ||
+          auditText.includes("FALHOU") ||
+          auditText.includes("LOSS");
+
+        const hasGreen =
+          auditText.includes("GREEN") ||
+          auditText.includes("CONFIRMOU") ||
+          auditText.includes("VALIDOU");
+
+        const result = hasRed ? "RED" : hasGreen ? "GREEN" : "";
+
+        if (!result) return "";
+
+        const key = auditTime + "-" + result;
+
+        if (seen.has(key)) return "";
+
+        seen.add(key);
+
+        return `${auditTime} ${result}`;
+      })
+      .filter(Boolean)
+      .slice(0, 10);
+  }, [greenAuditRows]);
+
+  const cockpitRedPressureGuard = useMemo(() => {
+    const recentResults = cockpitAuditLastResults.slice(0, 5);
+
+    const redCount = recentResults.filter((item) =>
+      String(item).toUpperCase().includes("RED"),
+    ).length;
+
+    const greenCount = recentResults.filter((item) =>
+      String(item).toUpperCase().includes("GREEN"),
+    ).length;
+
+    const firstThreeAreRed =
+      recentResults.length >= 3 &&
+      recentResults
+        .slice(0, 3)
+        .every((item) => String(item).toUpperCase().includes("RED"));
+
+    const active = redCount >= 3 || firstThreeAreRed;
+
+    return {
+      active,
+      redCount,
+      greenCount,
+      label: active ? "MODO DEFENSIVO" : "Fluxo normal",
+      detail: active
+        ? "Muitos RED recentes. Só reforçar alvo com score premium, puxador 3h e confluência real."
+        : "Sem sequência crítica de RED nos últimos resultados.",
+    };
+  }, [cockpitAuditLastResults]);
+
+  const cockpitSignalHouseResults = useMemo(() => {
+    const getLiveSpinNumber = (spin: any) => {
+      const rawNumber =
+        spin?.number ??
+        spin?.roll ??
+        spin?.value ??
+        spin?.result ??
+        spin?.outcome ??
+        spin?.stone ??
+        spin?.num;
+
+      return toNumber(rawNumber, -1);
+    };
+
+    const emptyHouses = [
+      {
+        label: "Casa 0",
+        value: "—",
+        detail: "esperando sinal",
+        tone: "waiting" as const,
+      },
+      {
+        label: "G1",
+        value: "—",
+        detail: "esperando sinal",
+        tone: "waiting" as const,
+      },
+      {
+        label: "G2",
+        value: "—",
+        detail: "esperando sinal",
+        tone: "waiting" as const,
+      },
+    ];
+
+    const activeStatusText = String(activeGreenSignal?.status ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase();
+
+    const signalAlreadyClosed =
+      activeStatusText.includes("GREEN") ||
+      activeStatusText.includes("CONFIRMOU") ||
+      activeStatusText.includes("VALIDOU") ||
+      activeStatusText.includes("RED") ||
+      activeStatusText.includes("NAO CONFIRMOU") ||
+      activeStatusText.includes("FALHOU") ||
+      toNumber(activeGreenSignal?.currentHouse, 0) > GREEN_VALIDATION_HOUSES;
+
+    const signalIsLive =
+      Boolean(activeGreenSignal?.active) &&
+      Boolean(activeGreenSignal?.startedAt) &&
+      Boolean(cockpitNextTarget) &&
+      cockpitTargetDistance <= 0 &&
+      !signalAlreadyClosed;
+
+    if (!signalIsLive) {
+      return emptyHouses;
+    }
+
+    const signalStartMs = new Date(activeGreenSignal?.startedAt).getTime();
+
+    if (!Number.isFinite(signalStartMs)) {
+      return emptyHouses;
+    }
+
+    const liveRows = extractVipSpinRows(spins)
+      .map((spin: any) => {
+        const rawDate =
+          spin?.createdAt ??
+          spin?.created_at ??
+          spin?.timestamp ??
+          spin?.date ??
+          spin?.time;
+
+        const timeMs = new Date(rawDate).getTime();
+
+        return {
+          spin,
+          timeMs,
+          number: getLiveSpinNumber(spin),
+        };
+      })
+      .filter((row) => {
+        return (
+          Number.isFinite(row.timeMs) &&
+          row.timeMs >= signalStartMs &&
+          row.number >= 0
+        );
+      })
+      .sort((a, b) => a.timeMs - b.timeMs)
+      .slice(0, 3);
+
+    return emptyHouses.map((house, index) => {
+      const row = liveRows[index];
+
+      if (!row) {
+        return {
+          ...house,
+          value: "aguardando",
+          detail: "sinal ativo",
+          tone: "waiting" as const,
+        };
+      }
+
+      const isWhite = isWhiteResult(row.spin) || row.number === 0;
+
+      const colorLabel = isWhite
+        ? "BRANCO"
+        : row.number >= 1 && row.number <= 7
+          ? "VERMELHO"
+          : "PRETO";
+
+      return {
+        label: house.label,
+        value: String(row.number),
+        detail: colorLabel,
+        tone: isWhite
+          ? ("green" as const)
+          : index > GREEN_VALIDATION_HOUSES
+            ? ("red" as const)
+            : ("active" as const),
+      };
+    });
+  }, [activeGreenSignal, cockpitNextTarget, cockpitTargetDistance, spins]);
+  useEffect(() => {
+    const rows = extractVipSpinRows(spins);
+
+    const latestWhite = rows.find((spin: any) => {
+      return isWhiteResult(spin);
+    });
+
+    if (!latestWhite) return;
+
+    const rawWhiteTime =
+      latestWhite?.createdAt ??
+      latestWhite?.created_at ??
+      latestWhite?.timestamp ??
+      latestWhite?.date ??
+      latestWhite?.time ??
+      "";
+
+    const whiteKey = String(
+      latestWhite?.id ??
+        latestWhite?._id ??
+        latestWhite?.roundId ??
+        latestWhite?.round_id ??
+        rawWhiteTime,
+    );
+
+    if (!whiteKey) return;
+
+    if (!whiteConfettiReady) {
+      setLastCelebratedWhiteKey(whiteKey);
+      setWhiteConfettiReady(true);
+      return;
+    }
+
+    if (whiteKey === lastCelebratedWhiteKey) return;
+
+    setLastCelebratedWhiteKey(whiteKey);
+    setWhiteConfettiBurst((current) => current + 1);
+  }, [spins, lastCelebratedWhiteKey, whiteConfettiReady]);
+
+  const cockpitTargetAudit = useMemo(() => {
+    const normalizeAuditText = (value: unknown): string =>
+      String(value ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+
+    if (!cockpitNextTarget) {
+      return {
+        label: "SEM ALVO",
+        summary: "Auditoria do alvo: sem alvo ativo para validar.",
+        house: -1,
+        status: "idle",
+      };
+    }
+
+    if (cockpitTargetDistance > 0) {
+      return {
+        label: "AGUARDANDO",
+        summary: `Auditoria do alvo: aguardando o alvo ${cockpitNextTarget.targetTime}, faltam ${cockpitTargetDistance} min.`,
+        house: -1,
+        status: "waiting",
+      };
+    }
+
+    if (activeGreenSignal?.active) {
+      const currentHouse = toNumber(activeGreenSignal?.currentHouse, 0);
+
+      if (currentHouse <= 0) {
+        return {
+          label: "LIBERADO AGORA",
+          summary:
+            "Auditoria do alvo: alvo chegou no minuto. Aguardando confirmação da casa 0.",
+          house: 0,
+          status: "validating",
+        };
+      }
+
+      if (currentHouse > GREEN_VALIDATION_HOUSES) {
+        return {
+          label: "RED",
+          summary: "Auditoria do alvo: passou da casa 2, casa 3 já é RED.",
+          house: currentHouse,
+          status: "red",
+        };
+      }
+
+      return {
+        label: `VALIDANDO G${currentHouse}`,
+        summary: `Auditoria do alvo: validando G${currentHouse} de G${GREEN_VALIDATION_HOUSES}.`,
+        house: currentHouse,
+        status: "validating",
+      };
+    }
+
+    if (cockpitTargetDistance <= 0) {
+      return {
+        label: "LIBERADO AGORA",
+        summary:
+          "Auditoria do alvo: minuto do alvo ativo. Aguardando a pedra da casa 0 antes de marcar GREEN ou RED.",
+        house: 0,
+        status: "validating",
+      };
+    }
+
+    const latestAuditRow = Array.isArray(greenAuditRows)
+      ? (greenAuditRows[0] as any)
+      : null;
+
+    const auditText = normalizeAuditText(JSON.stringify(latestAuditRow ?? {}));
+
+    const confirmedHouseMatch = auditText.match(
+      /CONFIRMOU\s+(?:NA\s+)?CASA\s+(\d+)/,
+    );
+
+    const gHouseMatch = auditText.match(/\bG([0-9])\b/);
+
+    const confirmedHouse = confirmedHouseMatch
+      ? toNumber(confirmedHouseMatch[1], -1)
+      : gHouseMatch
+        ? toNumber(gHouseMatch[1], -1)
+        : -1;
+
+    const hasRedText =
+      auditText.includes("RED") ||
+      auditText.includes("NAO CONFIRMOU") ||
+      auditText.includes("NAO CONFIRMADO") ||
+      auditText.includes("SEM CONFIRMAR") ||
+      auditText.includes("FALHOU") ||
+      auditText.includes("LOSS");
+
+    if (confirmedHouse >= 0) {
+      if (confirmedHouse === 0) {
+        return {
+          label: "GREEN seco",
+          summary: "Auditoria do alvo: GREEN seco na casa 0.",
+          house: 0,
+          status: "green",
+        };
+      }
+
+      if (confirmedHouse <= GREEN_VALIDATION_HOUSES) {
+        return {
+          label: `GREEN G${confirmedHouse}`,
+          summary: `Auditoria do alvo: GREEN G${confirmedHouse} dentro da janela +${GREEN_VALIDATION_HOUSES}.`,
+          house: confirmedHouse,
+          status: "green",
+        };
+      }
+
+      return {
+        label: "RED",
+        summary: "Auditoria do alvo: casa 3 ou acima já é RED pela regra +2.",
+        house: confirmedHouse,
+        status: "red",
+      };
+    }
+
+    if (hasRedText) {
+      return {
+        label: "RED",
+        summary: "Auditoria do alvo: RED, não confirmou branco até G2.",
+        house: GREEN_VALIDATION_HOUSES + 1,
+        status: "red",
+      };
+    }
+
+    return {
+      label: "LIBERADO AGORA",
+      summary:
+        "Auditoria do alvo: alvo no minuto atual, aguardando resultado da casa 0.",
+      house: 0,
+      status: "validating",
+    };
+  }, [
+    activeGreenSignal,
+    cockpitNextTarget,
+    cockpitTargetDistance,
+    greenAuditRows,
+  ]);
+
+  const cockpitTargetVerdict = useMemo(() => {
+    const finalScore = toNumber(
+      deepAdjustedWhiteDecision.finalScore,
+      cockpitTargetScore,
+    );
+
+    const hasPuller3h = confidencePullers3h.length > 0;
+
+    const defensiveModeBlocks =
+      cockpitRedPressureGuard.active &&
+      finalScore < 85 &&
+      cockpitTargetAudit.status !== "green" &&
+      cockpitTargetAudit.status !== "red";
+
+    if (defensiveModeBlocks) {
+      return {
+        label: "MODO DEFENSIVO",
+        badge: "QUALIDADE BAIXA",
+        detail:
+          cockpitRedPressureGuard.detail +
+          " Aguardar alvo mais limpo antes de validar.",
+        tone: "red",
+        score: finalScore,
+      };
+    }
+
+    if (!cockpitNextTarget) {
+      return {
+        label: "SEM ALVO",
+        badge: "RADAR LIGADO",
+        detail:
+          "Nenhum alvo principal ativo no momento. O painel segue monitorando a próxima formação.",
+        tone: "neutral",
+        score: finalScore,
+      };
+    }
+
+    if (cockpitTargetAudit.status === "green") {
+      return {
+        label: "CONFIRMADO",
+        badge: cockpitTargetAudit.label,
+        detail:
+          "O alvo confirmou dentro da janela operacional. O contexto não zera: observar pós-branco vivo com confirmação.",
+        tone: "green",
+        score: finalScore,
+      };
+    }
+
+    if (cockpitTargetAudit.status === "red") {
+      return {
+        label: "ENCERRADO",
+        badge: "RED",
+        detail:
+          "O alvo passou da janela +2 sem confirmar branco. Casa 3 já fica fora da validação.",
+        tone: "red",
+        score: finalScore,
+      };
+    }
+
+    if (
+      cockpitTargetAudit.status === "validating" ||
+      cockpitTargetDistance <= 0
+    ) {
+      if (finalScore >= 85 && hasPuller3h) {
+        return {
+          label: "VALIDAR AGORA",
+          badge: "CONFLUÊNCIA ALTA",
+          detail:
+            "Alvo no momento crítico com score alto, auditoria ativa e puxador real das últimas 3h.",
+          tone: "green",
+          score: finalScore,
+        };
+      }
+
+      if (finalScore >= 75) {
+        return {
+          label: "ACOMPANHAR FORTE",
+          badge: "JANELA ATIVA",
+          detail:
+            "Alvo em validação com força boa. Acompanhar casa 0, G1 e G2.",
+          tone: "yellow",
+          score: finalScore,
+        };
+      }
+
+      return {
+        label: "VALIDAR COM CAUTELA",
+        badge: "JANELA ATIVA",
+        detail:
+          "Alvo chegou, mas ainda precisa de confirmação maior do ao vivo, puxador e auditoria.",
+        tone: "yellow",
+        score: finalScore,
+      };
+    }
+
+    if (cockpitTargetDistance <= 3) {
+      return {
+        label: "APROXIMANDO",
+        badge: "JANELA PRÓXIMA",
+        detail:
+          "Alvo perto do minuto. Preparar leitura, mas ainda aguardar chegar na janela operacional.",
+        tone: finalScore >= 75 ? "yellow" : "neutral",
+        score: finalScore,
+      };
+    }
+
+    return {
+      label: "NO RADAR",
+      badge: "ALVO FUTURO",
+      detail:
+        "Alvo identificado, mas ainda distante. Aguardar aproximação antes de validar.",
+      tone: "blue",
+      score: finalScore,
+    };
+  }, [
+    cockpitNextTarget,
+    cockpitRedPressureGuard,
+    cockpitTargetAudit,
+    cockpitTargetDistance,
+    cockpitTargetScore,
+    confidencePullers3h,
+    deepAdjustedWhiteDecision,
+  ]);
 
   const greenAuditPanelRows = greenAuditPanelAllRows.slice(0, 8);
 
@@ -5130,24 +5915,170 @@ export default function Home() {
   ];
   if (loadingStatus && !status) {
     return (
-      <div className="min-h-screen bg-[#030303] text-foreground p-8 flex flex-col gap-6">
-        <Skeleton className="h-20 w-full bg-card" />
+      <div className="relative isolate min-h-screen overflow-hidden bg-[#030303] text-foreground p-8 flex flex-col gap-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10"
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.28), transparent 24%), radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.16), transparent 34%), radial-gradient(circle at 18% 18%, rgba(217, 119, 6, 0.12), transparent 30%), radial-gradient(circle at 82% 16%, rgba(251, 191, 36, 0.10), transparent 28%), radial-gradient(circle at 50% 100%, rgba(120, 53, 15, 0.22), transparent 38%), linear-gradient(135deg, #030201 0%, #080502 34%, #050505 64%, #010101 100%)",
+            }}
+          />
+
+          <div
+            className="absolute inset-0 opacity-[0.065]"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(251,191,36,0.24) 1px, transparent 1px), linear-gradient(90deg, rgba(251,191,36,0.18) 1px, transparent 1px)",
+              backgroundSize: "56px 56px",
+            }}
+          />
+
+          <div
+            className="absolute left-1/2 top-[9%] h-[420px] w-[820px] -translate-x-1/2 opacity-[0.14]"
+            style={{
+              background:
+                "repeating-radial-gradient(circle at center, rgba(251,191,36,0.34) 0 1px, transparent 1px 34px)",
+            }}
+          />
+
+          <div
+            className="absolute left-1/2 top-[14%] h-[280px] w-[620px] -translate-x-1/2 rounded-full border border-amber-300/10"
+            style={{
+              boxShadow:
+                "0 0 80px rgba(251,191,36,0.12), inset 0 0 60px rgba(251,191,36,0.06)",
+            }}
+          />
+
+          <div className="absolute left-1/2 top-[5%] h-[430px] w-[860px] -translate-x-1/2 rounded-full bg-amber-400/16 blur-3xl" />
+          <div className="absolute left-1/2 top-[30%] h-[170px] w-[520px] -translate-x-1/2 rounded-full bg-yellow-500/14 blur-2xl" />
+          <div className="absolute bottom-[-190px] left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-amber-700/18 blur-3xl" />
+          <div className="absolute left-[-120px] top-[22%] h-[360px] w-[360px] rounded-full bg-yellow-600/10 blur-3xl" />
+          <div className="absolute right-[-130px] top-[18%] h-[380px] w-[380px] rounded-full bg-orange-700/12 blur-3xl" />
+
+          <div
+            className="absolute inset-0 opacity-[0.12]"
+            style={{
+              background:
+                "linear-gradient(115deg, transparent 0%, rgba(251,191,36,0.07) 26%, transparent 42%, rgba(245,158,11,0.06) 66%, transparent 100%)",
+            }}
+          />
+
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
+          <div className="absolute inset-x-10 top-28 h-px bg-gradient-to-r from-transparent via-yellow-500/22 to-transparent" />
+          <div className="absolute inset-x-16 bottom-24 h-px bg-gradient-to-r from-transparent via-amber-500/24 to-transparent" />
+
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 50% 28%, transparent 0%, transparent 44%, rgba(0,0,0,0.58) 100%)",
+            }}
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10"
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle at 12% 8%, rgba(245, 158, 11, 0.20), transparent 32%), radial-gradient(circle at 88% 12%, rgba(255, 255, 255, 0.08), transparent 28%), radial-gradient(circle at 50% 88%, rgba(120, 53, 15, 0.16), transparent 34%), linear-gradient(180deg, #050505 0%, #09090b 48%, #020202 100%)",
+            }}
+          />
+
+          <div
+            className="absolute inset-0 opacity-[0.045]"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(255,255,255,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.22) 1px, transparent 1px)",
+              backgroundSize: "46px 46px",
+            }}
+          />
+
+          <div className="absolute left-1/2 top-[-120px] h-[340px] w-[760px] -translate-x-1/2 rounded-full bg-amber-400/10 blur-3xl" />
+          <div className="absolute bottom-[-160px] right-[-120px] h-[420px] w-[420px] rounded-full bg-yellow-700/10 blur-3xl" />
+          <div className="absolute left-[-140px] top-1/3 h-[360px] w-[360px] rounded-full bg-zinc-100/5 blur-3xl" />
+        </div>
+        <Skeleton className="h-20 w-full bg-white/[0.022] backdrop-blur-sm" />
 
         <div className="grid grid-cols-12 gap-6">
-          <Skeleton className="h-[400px] col-span-8 bg-card" />
-          <Skeleton className="h-[400px] col-span-4 bg-card" />
+          <Skeleton className="h-[400px] col-span-8 bg-white/[0.022] backdrop-blur-sm" />
+          <Skeleton className="h-[400px] col-span-4 bg-white/[0.022] backdrop-blur-sm" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen bg-[#030303] text-foreground p-4 md:p-6 font-sans antialiased overflow-x-hidden">
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-yellow-500/15 blur-3xl" />
-        <div className="absolute top-20 right-0 h-[28rem] w-[28rem] rounded-full bg-yellow-700/10 blur-3xl" />
-        <div className="absolute bottom-0 left-1/3 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(245,197,66,0.08),transparent_35%),linear-gradient(180deg,rgba(255,255,255,0.025),transparent_40%)]" />
+    <div className="relative isolate min-h-screen overflow-hidden bg-[#030303] text-foreground p-4 md:p-6 font-sans antialiased">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10"
+      >
+        <WhiteConfettiOverlay burstKey={whiteConfettiBurst} />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.28), transparent 24%), radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.16), transparent 34%), radial-gradient(circle at 18% 18%, rgba(217, 119, 6, 0.12), transparent 30%), radial-gradient(circle at 82% 16%, rgba(251, 191, 36, 0.10), transparent 28%), radial-gradient(circle at 50% 100%, rgba(120, 53, 15, 0.22), transparent 38%), linear-gradient(135deg, #030201 0%, #080502 34%, #050505 64%, #010101 100%)",
+          }}
+        />
+
+        <div
+          className="absolute inset-0 opacity-[0.065]"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgba(251,191,36,0.24) 1px, transparent 1px), linear-gradient(90deg, rgba(251,191,36,0.18) 1px, transparent 1px)",
+            backgroundSize: "56px 56px",
+          }}
+        />
+
+        <div
+          className="absolute left-1/2 top-[9%] h-[420px] w-[820px] -translate-x-1/2 opacity-[0.14]"
+          style={{
+            background:
+              "repeating-radial-gradient(circle at center, rgba(251,191,36,0.34) 0 1px, transparent 1px 34px)",
+          }}
+        />
+
+        <div
+          className="absolute left-1/2 top-[14%] h-[280px] w-[620px] -translate-x-1/2 rounded-full border border-amber-300/10"
+          style={{
+            boxShadow:
+              "0 0 80px rgba(251,191,36,0.12), inset 0 0 60px rgba(251,191,36,0.06)",
+          }}
+        />
+
+        <div className="absolute left-1/2 top-[5%] h-[430px] w-[860px] -translate-x-1/2 rounded-full bg-amber-400/16 blur-3xl" />
+        <div className="absolute left-1/2 top-[30%] h-[170px] w-[520px] -translate-x-1/2 rounded-full bg-yellow-500/14 blur-2xl" />
+        <div className="absolute bottom-[-190px] left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-amber-700/18 blur-3xl" />
+        <div className="absolute left-[-120px] top-[22%] h-[360px] w-[360px] rounded-full bg-yellow-600/10 blur-3xl" />
+        <div className="absolute right-[-130px] top-[18%] h-[380px] w-[380px] rounded-full bg-orange-700/12 blur-3xl" />
+
+        <div
+          className="absolute inset-0 opacity-[0.12]"
+          style={{
+            background:
+              "linear-gradient(115deg, transparent 0%, rgba(251,191,36,0.07) 26%, transparent 42%, rgba(245,158,11,0.06) 66%, transparent 100%)",
+          }}
+        />
+
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
+        <div className="absolute inset-x-10 top-28 h-px bg-gradient-to-r from-transparent via-yellow-500/22 to-transparent" />
+        <div className="absolute inset-x-16 bottom-24 h-px bg-gradient-to-r from-transparent via-amber-500/24 to-transparent" />
+
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 28%, transparent 0%, transparent 44%, rgba(0,0,0,0.58) 100%)",
+          }}
+        />
       </div>
 
       <div className="relative z-10">
@@ -5350,7 +6281,7 @@ export default function Home() {
                     </Button>
                   </DialogTrigger>
 
-                  <DialogContent className="sm:max-w-[700px] bg-card border-border shadow-2xl">
+                  <DialogContent className="sm:max-w-[700px] bg-white/[0.022] backdrop-blur-sm border-border shadow-2xl">
                     <DialogHeader>
                       <DialogTitle className="font-mono uppercase tracking-wider text-sm">
                         Terminal do Sistema
@@ -5358,7 +6289,7 @@ export default function Home() {
                     </DialogHeader>
 
                     <div className="grid gap-6 py-4">
-                      <div className="flex gap-2 border-b border-border/50 pb-6">
+                      <div className="flex gap-2 border-b border-amber-300/10 pb-6">
                         <Button
                           variant="outline"
                           className="flex-1 font-mono text-xs"
@@ -5398,7 +6329,7 @@ export default function Home() {
                       </div>
 
                       <div className="flex flex-col gap-2">
-                        <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase">
+                        <h4 className="text-xs font-semibold font-mono text-zinc-400 uppercase">
                           Importar JSON
                         </h4>
 
@@ -5422,7 +6353,7 @@ export default function Home() {
 
                       {debugStream && (
                         <div className="flex flex-col gap-2 bg-[#0a0a0a] p-3 rounded-md border border-border">
-                          <h4 className="text-xs font-semibold font-mono text-muted-foreground uppercase flex items-center justify-between">
+                          <h4 className="text-xs font-semibold font-mono text-zinc-400 uppercase flex items-center justify-between">
                             Saída de Diagnóstico
                             <span
                               className={
@@ -5435,7 +6366,7 @@ export default function Home() {
                             </span>
                           </h4>
 
-                          <div className="font-mono text-[10px] text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
+                          <div className="font-mono text-[10px] text-zinc-400 whitespace-pre-wrap break-all max-h-40 overflow-y-auto custom-scrollbar">
                             {JSON.stringify(debugStream, null, 2)}
                           </div>
                         </div>
@@ -5453,7 +6384,11 @@ export default function Home() {
             targetTime={cockpitNextTarget?.targetTime ?? "—"}
             targetScore={cockpitNextTarget?.score ?? cockpitPanelScore}
             targetStatus={
-              cockpitNextTarget?.forceLabel ?? cockpitDecision.badge
+              cockpitNextTarget
+                ? `${cockpitTargetAudit.label} • ${
+                    cockpitNextTarget.forceLabel ?? cockpitDecision.badge
+                  }`
+                : cockpitDecision.badge
             }
             distanceLabel={
               cockpitNextTarget
@@ -5462,19 +6397,116 @@ export default function Home() {
                   : `${cockpitNextTarget.distance} min`
                 : "sem alvo"
             }
-            reasons={
-              cockpitNextTarget?.reasons?.length
-                ? cockpitNextTarget.reasons
-                : analysisReasons.slice(0, 4)
+            reasons={[
+              cockpitTargetAudit.summary,
+              ...cockpitTargetConcepts,
+            ].slice(0, 8)}
+            targetVerdictLabel={cockpitTargetVerdict.label}
+            targetVerdictBadge={cockpitTargetVerdict.badge}
+            targetVerdictDetail={cockpitTargetVerdict.detail}
+            targetVerdictTone={cockpitTargetVerdict.tone as any}
+            targetAuditLabel={cockpitTargetAudit.label}
+            targetAuditWindow="Casa 0 / G1 / G2 / Casa 3 = RED"
+            targetAuditHouse={cockpitTargetAudit.house}
+            targetPullers={confidencePullers3h}
+            targetAbsenceCurrent={currentAbsence}
+            targetAbsenceAverage={Math.round(toNumber(stats?.averageGap, 0))}
+            targetAbsenceMax={toNumber(stats?.maxAbsence, 0)}
+            targetAbsenceLabel={
+              currentAbsence >= Math.round(toNumber(stats?.averageGap, 0) * 2)
+                ? "DEVENDO BRANCO"
+                : currentAbsence >=
+                    Math.round(toNumber(stats?.averageGap, 0) * 1.4)
+                  ? "Pressão de ausência"
+                  : "Ausência normal"
             }
+            targetPostWhiteLabel={
+              cockpitTargetAudit.status === "green"
+                ? "Pós-branco vivo"
+                : "Pós-branco em observação"
+            }
+            targetPostWhiteDetail={
+              cockpitTargetAudit.status === "green"
+                ? "Branco confirmou. Manter contexto vivo por até 3 casas, somente se puxador 3h e confluência voltarem."
+                : "Se confirmar branco, o alvo não zera imediatamente. O contexto pode seguir vivo por até 3 casas com confirmação."
+            }
+            targetAuditResults={cockpitAuditLastResults}
+            targetSignalHouseResults={cockpitSignalHouseResults}
+            targetSignalActive={Boolean(activeGreenSignal?.active)}
+            targetDecisionEngine={{
+              label: "Decision Engine V6",
+              value:
+                cockpitRedPressureGuard.active &&
+                cockpitPanelScore < 85 &&
+                confidencePullers3h.length === 0
+                  ? Math.min(cockpitPanelScore, 49)
+                  : cockpitPanelScore,
+              status:
+                cockpitRedPressureGuard.active &&
+                cockpitPanelScore < 85 &&
+                confidencePullers3h.length === 0
+                  ? "BLOQUEADO DEFENSIVO"
+                  : cockpitRedPressureGuard.active &&
+                      cockpitPanelScore >= 85 &&
+                      confidencePullers3h.length > 0
+                    ? "PREMIUM CONTROLADO"
+                    : cockpitDecision.badge,
+              detail:
+                cockpitRedPressureGuard.active &&
+                cockpitPanelScore < 85 &&
+                confidencePullers3h.length === 0
+                  ? "Decision Engine V6 travou a validação. Muitos RED recentes; não autorizar G1 nem alvo colado sem score premium e puxador real 3h."
+                  : cockpitRedPressureGuard.active &&
+                      cockpitPanelScore >= 85 &&
+                      confidencePullers3h.length > 0
+                    ? "Modo defensivo ativo, mas o alvo tem score premium e puxador real 3h. Validar com controle máximo."
+                    : cockpitDecision.detail,
+              tone:
+                cockpitRedPressureGuard.active &&
+                cockpitPanelScore < 85 &&
+                confidencePullers3h.length === 0
+                  ? "red"
+                  : cockpitPanelScore >= 85
+                    ? "green"
+                    : cockpitPanelScore >= 75
+                      ? "yellow"
+                      : cockpitPanelScore >= 50
+                        ? "blue"
+                        : "red",
+            }}
+            targetAdaptiveEngine={{
+              label: "Cérebro Adaptativo",
+              value: adaptiveBrain.finalScore,
+              status: brainStatusLabel,
+              detail:
+                "Confiança " +
+                String(Math.round(adaptiveBrain.confidence)) +
+                "% • " +
+                String(brainMode) +
+                " • " +
+                String(brainMarketMode),
+              tone:
+                adaptiveBrain.finalScore >= 85
+                  ? "green"
+                  : adaptiveBrain.finalScore >= 75
+                    ? "yellow"
+                    : adaptiveBrain.finalScore >= 50
+                      ? "blue"
+                      : "red",
+            }}
             confidence={adaptiveBrain.confidence}
             brainScore={adaptiveBrain.finalScore}
             panelScore={cockpitPanelScore}
+            confidencePullers={confidencePullers3h}
             consensus={[
               { label: "Painel", value: cockpitPanelScore },
               { label: "Cérebro IA", value: adaptiveBrain.finalScore },
               { label: "Confiança IA", value: adaptiveBrain.confidence },
               { label: "Lista", value: listDecisionScore },
+              {
+                label: "Score Final",
+                value: deepAdjustedWhiteDecision.finalScore,
+              },
               { label: "Branco Duplo", value: doubleWhiteOperationalScore },
             ]}
             alertBadge={criticalWindowAlert.badge}
@@ -6300,7 +7332,7 @@ export default function Home() {
                       {cockpitDecision.detail}
                     </p>
 
-                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    <p className="mt-2 text-xs leading-relaxed text-zinc-400">
                       {getMarketTemperature(panelScore)}. O motor cruza
                       ausência, frequência, Lista B35AL, puxadores pré-branco,
                       quadrante, mercado atual, auditoria de verdes, DNA
@@ -6377,7 +7409,7 @@ export default function Home() {
                   </div>
 
                   <div className="rounded-[2rem] border border-white/15 bg-black/35 p-5 text-center xl:min-w-[210px]">
-                    <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                       Índice B35AL
                     </div>
 
@@ -6385,7 +7417,7 @@ export default function Home() {
                       {panelScore}
                     </div>
 
-                    <div className="text-xs text-muted-foreground">/100</div>
+                    <div className="text-xs text-zinc-400">/100</div>
 
                     <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
                       <div
@@ -6437,7 +7469,7 @@ export default function Home() {
                           🔥 {nextHotMinute.status} — {nextHotMinute.label}
                         </div>
 
-                        <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        <div className="mt-1 text-xs text-zinc-400 leading-relaxed">
                           Próximo minuto quente detectado pelo radar da base
                           histórica. Faltam{" "}
                           <span className="text-yellow-300 font-black">
@@ -6453,7 +7485,7 @@ export default function Home() {
                           </span>
                         </div>
 
-                        <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                        <div className="mt-2 text-[10px] text-zinc-400 leading-relaxed">
                           Atenção: este alerta não é entrada automática. Ele
                           destaca a janela quente para cruzar com DNA do Branco,
                           Lista B35AL, puxadores e Cérebro Adaptativo.
@@ -6531,7 +7563,7 @@ export default function Home() {
                           {GREEN_VALIDATION_HOUSES}
                         </div>
 
-                        <div className="mt-1 text-xs text-muted-foreground">
+                        <div className="mt-1 text-xs text-zinc-400">
                           {currentGreenValidation.status}
                         </div>
                       </div>
@@ -6575,14 +7607,14 @@ export default function Home() {
                         🧠 {brainStatusLabel}
                       </div>
 
-                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                      <div className="mt-1 text-xs text-zinc-400 leading-relaxed">
                         Modo:{" "}
                         <span className="text-yellow-300">{brainMode}</span> •
                         Mercado:{" "}
                         <span className="text-blue-300">{brainMarketMode}</span>
                       </div>
 
-                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                      <div className="mt-2 text-[11px] text-zinc-400 leading-relaxed">
                         {brainShouldHold
                           ? "O cérebro está segurando porque a confirmação recente ainda está fraca."
                           : brainShouldRelaxRules
@@ -6639,7 +7671,7 @@ export default function Home() {
                         🎯 {b35alLiveSignal.status}
                       </div>
 
-                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                      <div className="mt-1 text-xs text-zinc-400 leading-relaxed">
                         Alvo:{" "}
                         <span className="text-yellow-300">
                           {b35alLiveSignal.target}
@@ -6651,11 +7683,11 @@ export default function Home() {
                         • {b35alLiveSignal.stage}
                       </div>
 
-                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                      <div className="mt-2 text-[11px] text-zinc-400 leading-relaxed">
                         {b35alLiveSignal.result}
                       </div>
 
-                      <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                      <div className="mt-2 text-[10px] text-zinc-400 leading-relaxed">
                         {b35alLiveSignal.reason}
                       </div>
                     </div>
@@ -6722,7 +7754,7 @@ export default function Home() {
                         ⚪ {doubleWhiteDNA.status}
                       </div>
 
-                      <div className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                      <div className="mt-1 text-xs text-zinc-400 leading-relaxed">
                         Ultimo branco:{" "}
                         <span className="text-white">
                           {doubleWhiteDNA.lastWhiteTime}
@@ -6734,11 +7766,11 @@ export default function Home() {
                         • {doubleWhiteDNA.title}
                       </div>
 
-                      <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                      <div className="mt-2 text-[11px] text-zinc-400 leading-relaxed">
                         {doubleWhiteDNA.decision}
                       </div>
 
-                      <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                      <div className="mt-2 text-[10px] text-zinc-400 leading-relaxed">
                         Analisa branco duplo imediato e retorno até 4 casas,
                         usando Histórico 3000, últimos 300 giros, puxadores 3h,
                         Lista B35AL, Calculadora e Cérebro Adaptativo.
@@ -6795,7 +7827,7 @@ export default function Home() {
                     {doubleWhiteDNA.reasons.slice(0, 6).map((reason, index) => (
                       <div
                         key={reason + "-" + String(index)}
-                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[10px] text-muted-foreground"
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[10px] text-zinc-400"
                       >
                         <span className="text-white">●</span> {reason}
                       </div>
@@ -6807,7 +7839,7 @@ export default function Home() {
                   {analysisReasons.slice(0, 6).map((reason, index) => (
                     <div
                       key={reason + "-" + String(index)}
-                      className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-[11px] text-muted-foreground"
+                      className="rounded-2xl border border-white/10 bg-black/25 px-3 py-2 text-[11px] text-zinc-400"
                     >
                       <span className="text-yellow-300">●</span> {reason}
                     </div>
@@ -7480,6 +8512,83 @@ export default function Home() {
           </CardContent>
         </Card>
 
+        <Card className="rounded-3xl border-yellow-500/20 bg-gradient-to-br from-zinc-950 via-zinc-950 to-yellow-950/20 shadow-sm">
+          <CardHeader>
+            <SectionTitle
+              icon={Brain}
+              title="Score Final Ajustado"
+              subtitle="Mostra como o Cérebro Profundo ajusta a força final da leitura do branco."
+            />
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Histórico
+                </p>
+
+                <p className="mt-2 text-2xl font-black text-white">
+                  {deepAdjustedWhiteDecision.historicalScore}%
+                </p>
+
+                <p className="mt-1 text-xs text-zinc-500">
+                  score do Cérebro Profundo
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">
+                  Ajuste
+                </p>
+
+                <p
+                  className={
+                    "mt-2 text-2xl font-black " +
+                    (deepAdjustedWhiteDecision.historicalModifier > 0
+                      ? "text-emerald-300"
+                      : deepAdjustedWhiteDecision.historicalModifier < 0
+                        ? "text-red-300"
+                        : "text-zinc-300")
+                  }
+                >
+                  {deepAdjustedWhiteDecision.modifierLabel}
+                </p>
+
+                <p className="mt-1 text-xs text-zinc-500">
+                  pontos aplicados na leitura
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                  Final
+                </p>
+
+                <p className="mt-2 text-3xl font-black text-white">
+                  {deepAdjustedWhiteDecision.finalScore}%
+                </p>
+
+                <p className="mt-1 text-xs font-bold text-yellow-100">
+                  {deepAdjustedWhiteDecision.label}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300">
+                Leitura final
+              </p>
+
+              <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+                O score final ajustado usa o histórico profundo como peso extra.
+                Ele pode reforçar, reduzir ou segurar a leitura, mas ainda não
+                libera decisão sozinho.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="rounded-3xl border-white/10 bg-[#080808]/90 shadow-sm">
           <CardHeader>
             <SectionTitle
@@ -7769,7 +8878,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "panel"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <LayoutGrid className="h-4 w-4" /> Painel
@@ -7781,7 +8890,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "bestTimes"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Activity className="h-4 w-4" /> Melhores Horários
@@ -7793,7 +8902,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "list"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <ListChecks className="h-4 w-4" /> Lista B35AL
@@ -7805,7 +8914,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "calculator"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Calculator className="h-4 w-4" /> Calculadora do Branco
@@ -7817,7 +8926,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "mentor"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Activity className="h-4 w-4" /> Analise Mentor
@@ -7829,7 +8938,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "brain"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Diamond className="h-4 w-4" /> Cérebro B35AL
@@ -7841,7 +8950,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "history"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Eye className="h-4 w-4" />
@@ -7854,7 +8963,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "audit"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <ShieldCheck className="h-4 w-4" /> Auditoria Verde
@@ -7866,7 +8975,7 @@ export default function Home() {
               "flex items-center gap-2 px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider border-b-2 -mb-px transition-colors whitespace-nowrap " +
               (tab === "b35"
                 ? "border-yellow-400 text-yellow-300"
-                : "border-transparent text-muted-foreground hover:text-foreground")
+                : "border-transparent text-zinc-400 hover:text-foreground")
             }
           >
             <Boxes className="h-4 w-4" /> Motor Estatistico
@@ -7880,10 +8989,10 @@ export default function Home() {
                 <Card className="border-yellow-500/30 bg-gradient-to-br from-[#11100b] via-card to-[#050505] lg:col-span-1 shadow-[0_0_28px_rgba(234,179,8,0.10)] rounded-3xl">
                   <CardContent className="p-5 flex flex-col justify-between h-full min-h-[150px]">
                     <div className="flex items-center justify-between mb-2">
-                      <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
+                      <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest font-mono">
                         Indice Adaptativo
                       </p>
-                      <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest font-mono">
+                      <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest font-mono">
                         B35AL
                       </p>
                     </div>
@@ -7905,11 +9014,9 @@ export default function Home() {
                       <div className="overflow-hidden">
                         <h2 className="text-3xl font-black font-mono leading-tight">
                           {panelScore}
-                          <span className="text-sm text-muted-foreground">
-                            /100
-                          </span>
+                          <span className="text-sm text-zinc-400">/100</span>
                         </h2>
-                        <p className="text-xs text-muted-foreground line-clamp-2 leading-tight mt-1">
+                        <p className="text-xs text-zinc-400 line-clamp-2 leading-tight mt-1">
                           {getSemaphoreLabel(panelScore)}
                         </p>
                       </div>
@@ -7918,9 +9025,9 @@ export default function Home() {
                 </Card>
 
                 <div className="grid grid-cols-2 gap-4 lg:col-span-2">
-                  <Card className="border-border bg-card shadow-sm rounded-3xl">
+                  <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm rounded-3xl">
                     <CardContent className="p-4 flex flex-col justify-center h-full">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
+                      <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-mono font-bold mb-1">
                         Frequencia do Branco
                       </p>
                       <p className="text-3xl font-black font-mono text-yellow-300">
@@ -7929,7 +9036,7 @@ export default function Home() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-border bg-card shadow-sm relative overflow-hidden rounded-3xl">
+                  <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm relative overflow-hidden rounded-3xl">
                     <div
                       className={
                         "absolute inset-0 bg-yellow-400/5 transition-opacity duration-1000 " +
@@ -7939,7 +9046,7 @@ export default function Home() {
                       }
                     />
                     <CardContent className="p-4 flex flex-col justify-center h-full relative z-10">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono font-bold mb-1">
+                      <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-mono font-bold mb-1">
                         Ausencia Atual
                       </p>
 
@@ -7947,7 +9054,7 @@ export default function Home() {
                         <p className="text-3xl font-black font-mono text-foreground">
                           {currentAbsence}
                         </p>
-                        <p className="text-xs font-mono text-muted-foreground">
+                        <p className="text-xs font-mono text-zinc-400">
                           media: {averageGap.toFixed(1)}
                         </p>
                       </div>
@@ -7960,7 +9067,7 @@ export default function Home() {
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-blue-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-blue-300 font-mono flex items-center justify-between">
                     <span>Cérebro Adaptativo - Influencia no Semaforo</span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[10px] text-zinc-400">
                       {brainStatusLabel}
                     </span>
                   </CardTitle>
@@ -8099,11 +9206,11 @@ export default function Home() {
 
                     {bestCalculatorTarget && (
                       <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
-                        <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                        <div className="text-[8px] text-zinc-400 font-mono uppercase tracking-widest">
                           Detalhe do melhor cálculo
                         </div>
 
-                        <div className="mt-2 text-[11px] text-muted-foreground leading-relaxed">
+                        <div className="mt-2 text-[11px] text-zinc-400 leading-relaxed">
                           <span className="text-yellow-300">
                             {bestCalculatorTarget.type}
                           </span>{" "}
@@ -8112,7 +9219,7 @@ export default function Home() {
 
                         <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
                           <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Minuto
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -8123,7 +9230,7 @@ export default function Home() {
                           </div>
 
                           <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Distância
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -8132,7 +9239,7 @@ export default function Home() {
                           </div>
 
                           <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Lista
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -8143,7 +9250,7 @@ export default function Home() {
                           </div>
 
                           <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Puxador
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -8162,7 +9269,7 @@ export default function Home() {
                     ).map((reason: string, index: number) => (
                       <div
                         key={reason + "-" + String(index)}
-                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                        className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-zinc-400"
                       >
                         <span className="text-blue-300">●</span> {reason}
                       </div>
@@ -8175,7 +9282,7 @@ export default function Home() {
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
                     <span>Histórico Ao Vivo - Ultimos 300 Giros</span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[10px] text-zinc-400">
                       numero • hora:minuto:segundo • minuto
                     </span>
                   </CardTitle>
@@ -8214,7 +9321,7 @@ export default function Home() {
                             {spin.number}
                           </div>
 
-                          <span className="text-[8px] leading-none font-mono text-muted-foreground">
+                          <span className="text-[8px] leading-none font-mono text-zinc-400">
                             {fmtTime(spin.createdAt)}
                           </span>
 
@@ -8226,7 +9333,7 @@ export default function Home() {
                     })}
 
                     {!liveSpins.length && (
-                      <p className="text-muted-foreground text-xs w-full text-center py-8 font-mono">
+                      <p className="text-zinc-400 text-xs w-full text-center py-8 font-mono">
                         AGUARDANDO DADOS...
                       </p>
                     )}
@@ -8235,7 +9342,7 @@ export default function Home() {
               </Card>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6">
-                <Card className="border-border bg-card shadow-sm rounded-3xl">
+                <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm rounded-3xl">
                   <CardContent className="p-4 pt-5">
                     <DistributionChart
                       data={stats?.byHour}
@@ -8245,7 +9352,7 @@ export default function Home() {
                   </CardContent>
                 </Card>
 
-                <Card className="border-border bg-card shadow-sm rounded-3xl">
+                <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm rounded-3xl">
                   <CardContent className="p-4 pt-5">
                     <DistributionChart
                       data={stats?.byMinute}
@@ -8258,10 +9365,10 @@ export default function Home() {
             </div>
 
             <div className="xl:col-span-4 flex flex-col gap-4 lg:gap-6">
-              <Card className="border-border bg-card shadow-sm rounded-3xl">
-                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
-                    Branco em até 3 Casas
+              <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono">
+                    Branco em até 2 Casas
                   </CardTitle>
                 </CardHeader>
 
@@ -8283,11 +9390,9 @@ export default function Home() {
                     <div>
                       <div className="text-2xl font-black font-mono">
                         {white3Strength}
-                        <span className="text-sm text-muted-foreground">
-                          /100
-                        </span>
+                        <span className="text-sm text-zinc-400">/100</span>
                       </div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className="text-xs text-zinc-400">
                         {getWhite3Label(white3Strength)}
                       </div>
                     </div>
@@ -8295,7 +9400,7 @@ export default function Home() {
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                      <div className="text-[10px] text-zinc-400 font-mono uppercase">
                         Casa 0
                       </div>
                       <div className="text-lg font-black font-mono">
@@ -8304,7 +9409,7 @@ export default function Home() {
                     </div>
 
                     <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                      <div className="text-[10px] text-zinc-400 font-mono uppercase">
                         Casa +1
                       </div>
                       <div className="text-lg font-black font-mono">
@@ -8313,7 +9418,7 @@ export default function Home() {
                     </div>
 
                     <div className="p-3 rounded-xl bg-[#070707] border border-white/10">
-                      <div className="text-[10px] text-muted-foreground font-mono uppercase">
+                      <div className="text-[10px] text-zinc-400 font-mono uppercase">
                         Casa +2
                       </div>
                       <div className="text-lg font-black font-mono">
@@ -8322,7 +9427,7 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <p className="text-[10px] text-muted-foreground mt-3 leading-relaxed">
+                  <p className="text-[10px] text-zinc-400 mt-3 leading-relaxed">
                     Leitura estatística descritiva da janela Casa 0, Casa +1 e
                     Casa +2.
                   </p>
@@ -8373,15 +9478,15 @@ export default function Home() {
                     />
                   </div>
 
-                  <p className="mt-4 text-[10px] text-muted-foreground leading-relaxed">
+                  <p className="mt-4 text-[10px] text-zinc-400 leading-relaxed">
                     {doubleWhiteDNA.decision}
                   </p>
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-sm rounded-3xl">
-                <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+              <Card className="border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm rounded-3xl">
+                <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                  <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono">
                     Ultimos Brancos
                   </CardTitle>
                 </CardHeader>
@@ -8400,7 +9505,7 @@ export default function Home() {
                             </div>
 
                             <div className="flex flex-col">
-                              <span className="text-[10px] font-mono text-muted-foreground uppercase">
+                              <span className="text-[10px] font-mono text-zinc-400 uppercase">
                                 {fmtDate(white.createdAt)}
                               </span>
                               <span className="text-xs font-mono font-bold">
@@ -8411,7 +9516,7 @@ export default function Home() {
 
                           <Badge
                             variant="outline"
-                            className="text-[9px] font-mono uppercase bg-black/20 text-muted-foreground border-border"
+                            className="text-[9px] font-mono uppercase bg-black/20 text-zinc-400 border-border"
                           >
                             ID: {white.id}
                           </Badge>
@@ -8420,7 +9525,7 @@ export default function Home() {
 
                       {!whites?.length && (
                         <div className="h-full w-full flex items-center justify-center p-8">
-                          <p className="text-xs text-muted-foreground font-mono">
+                          <p className="text-xs text-zinc-400 font-mono">
                             NENHUM BRANCO REGISTRADO
                           </p>
                         </div>
@@ -8443,7 +9548,7 @@ export default function Home() {
                   Próxima Janela
                 </h2>
 
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
                   A lista usa a base histórica para marcar zonas quentes. A
                   força final só é liberada quando o mercado ao vivo confirma.
                 </p>
@@ -8486,9 +9591,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+            <Card className="xl:col-span-8 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono flex items-center justify-between">
                   <span>Lista B35AL - horarios/faixas de observacao</span>
                   <span className="text-yellow-300">
                     {listMinutes.length} faixas
@@ -8510,7 +9615,7 @@ export default function Home() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Faixa
                           </div>
 
@@ -8528,7 +9633,7 @@ export default function Home() {
                         </div>
 
                         <div className="text-right">
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Forca
                           </div>
 
@@ -8536,15 +9641,13 @@ export default function Home() {
                             {item.finalStrength}
                           </div>
 
-                          <div className="text-[10px] text-muted-foreground">
-                            /100
-                          </div>
+                          <div className="text-[10px] text-zinc-400">/100</div>
                         </div>
                       </div>
 
                       <div className="mt-4 grid grid-cols-3 gap-2">
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Histórico
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -8553,7 +9656,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Brancos
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -8562,7 +9665,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Freq.
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -8574,7 +9677,7 @@ export default function Home() {
                   ))}
 
                   {!listMinutes.length && (
-                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                    <div className="md:col-span-2 p-8 text-center text-xs text-zinc-400 font-mono">
                       LISTA AINDA SEM DADOS. AGUARDANDO HISTÓRICO OU ESTATÍSTICA
                       POR MINUTO.
                     </div>
@@ -8595,7 +9698,7 @@ export default function Home() {
                   Progressão Automatica
                 </h2>
 
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
                   A calculadora usa o histórico ao vivo, os brancos recentes, a
                   Lista B35AL e os puxadores pré-branco das últimas 3h para
                   gerar minutos-alvo.
@@ -8632,11 +9735,11 @@ export default function Home() {
                 </div>
 
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                     Regras da calculadora
                   </div>
 
-                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-muted-foreground leading-relaxed">
+                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-zinc-400 leading-relaxed">
                     <div>
                       <span className="text-yellow-300">1.</span> Grupo de 3
                       brancos dentro de 15 minutos: soma os minutos e normaliza.
@@ -8750,9 +9853,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+            <Card className="xl:col-span-8 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono flex items-center justify-between">
                   <span>Lista gerada pela Calculadora</span>
                   <span className="text-yellow-300">
                     Progressão + Lista + Puxador + Cérebro
@@ -8771,7 +9874,7 @@ export default function Home() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             {row.type}
                           </div>
 
@@ -8783,7 +9886,7 @@ export default function Home() {
                             {row.status.emoji} {row.status.label}
                           </div>
 
-                          <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="mt-2 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                             {row.projectedHour !== null
                               ? String(row.projectedHour).padStart(2, "0") +
                                 ":" +
@@ -8795,7 +9898,7 @@ export default function Home() {
                         </div>
 
                         <div className="text-right">
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Lista
                           </div>
 
@@ -8803,7 +9906,7 @@ export default function Home() {
                             {row.inMentorList ? "SIM" : "NAO"}
                           </div>
 
-                          <div className="mt-2 text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="mt-2 text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Puxador
                           </div>
 
@@ -8814,17 +9917,17 @@ export default function Home() {
                       </div>
 
                       <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
-                        <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                        <div className="text-[8px] text-zinc-400 font-mono uppercase tracking-widest">
                           Origem do alvo
                         </div>
-                        <div className="mt-1 text-[11px] text-muted-foreground">
+                        <div className="mt-1 text-[11px] text-zinc-400">
                           {row.source}
                         </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Cálculo
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -8833,7 +9936,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Normalização
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -8845,7 +9948,7 @@ export default function Home() {
                   ))}
 
                   {!whiteCalculatorRows.length && (
-                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                    <div className="md:col-span-2 p-8 text-center text-xs text-zinc-400 font-mono">
                       CALCULADORA AGUARDANDO DADOS. E NECESSARIO HISTÓRICO AO
                       VIVO COM BRANCOS, PEDRA ANTES E PEDRA DEPOIS PARA GERAR A
                       LISTA.
@@ -8858,7 +9961,7 @@ export default function Home() {
               <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
                 <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
                   <span>Melhores da Calculadora</span>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[10px] text-zinc-400">
                     ranking por score, lista, puxador, distância e cérebro
                   </span>
                 </CardTitle>
@@ -8956,7 +10059,7 @@ export default function Home() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                               {row.type}
                             </div>
 
@@ -8971,13 +10074,13 @@ export default function Home() {
                               {row.decisionStatus} · {row.decisionScore}/100
                             </div>
 
-                            <div className="mt-2 text-[10px] text-muted-foreground">
+                            <div className="mt-2 text-[10px] text-zinc-400">
                               Faltam {row.distance} min · {row.minuteLabel}
                             </div>
                           </div>
 
                           <div className="text-right">
-                            <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                            <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                               Score
                             </div>
 
@@ -8985,7 +10088,7 @@ export default function Home() {
                               {row.decisionScore}
                             </div>
 
-                            <div className="text-[10px] text-muted-foreground">
+                            <div className="text-[10px] text-zinc-400">
                               /100
                             </div>
                           </div>
@@ -8993,7 +10096,7 @@ export default function Home() {
 
                         <div className="mt-4 grid grid-cols-2 gap-2">
                           <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Lista
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -9002,7 +10105,7 @@ export default function Home() {
                           </div>
 
                           <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Puxador
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -9012,18 +10115,18 @@ export default function Home() {
                         </div>
 
                         <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase tracking-widest">
                             Origem do alvo
                           </div>
 
-                          <div className="mt-1 text-[10px] text-muted-foreground leading-relaxed">
+                          <div className="mt-1 text-[10px] text-zinc-400 leading-relaxed">
                             {row.source}
                           </div>
                         </div>
 
                         <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
                           <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Cálculo
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -9032,7 +10135,7 @@ export default function Home() {
                           </div>
 
                           <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                            <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                            <div className="text-[8px] text-zinc-400 font-mono uppercase">
                               Normalização
                             </div>
                             <div className="text-xs font-black font-mono">
@@ -9051,7 +10154,7 @@ export default function Home() {
                       Aguardando cálculos fortes
                     </h3>
 
-                    <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+                    <p className="mt-2 text-sm text-zinc-400 max-w-2xl mx-auto leading-relaxed">
                       A lista dos melhores da calculadora aparece quando existir
                       cálculo gerado por grupo de 3 brancos ou branco confirmado
                       com pedra antes e pedra depois. Se ainda não apareceu
@@ -9074,7 +10177,7 @@ export default function Home() {
                   Leitura por Hora
                 </h2>
 
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
                   Este mapa cruza histórico, frequência de branco, retorno até 4
                   casas, branco duplo, puxadores e força atual do painel para
                   separar horário operável de horário fraco.
@@ -9176,13 +10279,13 @@ export default function Home() {
 
                   {nextHotMinute && (
                     <div className="mt-3 rounded-2xl border border-white/10 bg-black/25 p-3">
-                      <div className="text-[8px] text-muted-foreground font-mono uppercase tracking-widest">
+                      <div className="text-[8px] text-zinc-400 font-mono uppercase tracking-widest">
                         Detalhe do próximo minuto quente
                       </div>
 
                       <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
                         <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Hora
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -9191,7 +10294,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Minuto
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -9200,7 +10303,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Brancos
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -9209,7 +10312,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-white/[0.035] p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Taxa
                           </div>
                           <div className="text-xs font-black font-mono">
@@ -9218,7 +10321,7 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                      <div className="mt-3 text-[10px] text-zinc-400 leading-relaxed">
                         Esse radar pega o melhor minuto mais próximo do horário
                         atual, mas só considera minuto com score acima de 55 e
                         hora que não esteja marcada como EVITAR ou AMOSTRA
@@ -9229,11 +10332,11 @@ export default function Home() {
                 </div>
 
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                     Regra operacional
                   </div>
 
-                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-muted-foreground leading-relaxed">
+                  <div className="mt-3 flex flex-col gap-2 text-[11px] text-zinc-400 leading-relaxed">
                     <div>
                       <span className="text-green-300">FORTE:</span> pode operar
                       somente com confirmação do DNA, Lista ou puxador.
@@ -9258,9 +10361,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+            <Card className="xl:col-span-8 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono flex items-center justify-between">
                   <span>Ranking operacional por hora</span>
                   <span className="text-yellow-300">
                     histórico {fmtNumber(loadedBrainHistoryTotal)} giros
@@ -9277,7 +10380,7 @@ export default function Home() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Horário
                           </div>
 
@@ -9296,20 +10399,20 @@ export default function Home() {
                                       ? "bg-yellow-500/15 text-yellow-300 border-yellow-500/30"
                                       : item.status === "EVITAR"
                                         ? "bg-red-500/15 text-red-300 border-red-500/30"
-                                        : "bg-white/10 text-muted-foreground border-white/10"
+                                        : "bg-white/10 text-zinc-400 border-white/10"
                               }
                             >
                               {item.status}
                             </Badge>
                           </div>
 
-                          <div className="mt-2 text-[10px] text-muted-foreground leading-relaxed">
+                          <div className="mt-2 text-[10px] text-zinc-400 leading-relaxed">
                             {item.decision}
                           </div>
                         </div>
 
                         <div className="text-right">
-                          <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
+                          <div className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
                             Score
                           </div>
 
@@ -9317,15 +10420,13 @@ export default function Home() {
                             {item.finalScore}
                           </div>
 
-                          <div className="text-[10px] text-muted-foreground">
-                            /100
-                          </div>
+                          <div className="text-[10px] text-zinc-400">/100</div>
                         </div>
                       </div>
 
                       <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2">
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Giros
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -9334,7 +10435,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Brancos
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -9343,7 +10444,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Taxa
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -9352,7 +10453,7 @@ export default function Home() {
                         </div>
 
                         <div className="rounded-xl border border-white/10 bg-black/20 p-2">
-                          <div className="text-[8px] text-muted-foreground font-mono uppercase">
+                          <div className="text-[8px] text-zinc-400 font-mono uppercase">
                             Até 4 casas
                           </div>
                           <div className="text-sm font-black font-mono">
@@ -9399,7 +10500,7 @@ export default function Home() {
                               </span>
                             ))
                           ) : (
-                            <span className="text-[10px] text-muted-foreground font-mono">
+                            <span className="text-[10px] text-zinc-400 font-mono">
                               sem minuto forte com amostra suficiente
                             </span>
                           )}
@@ -9409,7 +10510,7 @@ export default function Home() {
                   ))}
 
                   {bestOperationalHours.length === 0 && (
-                    <div className="md:col-span-2 p-8 text-center text-xs text-muted-foreground font-mono">
+                    <div className="md:col-span-2 p-8 text-center text-xs text-zinc-400 font-mono">
                       AINDA SEM BASE SUFICIENTE PARA MELHORES HORÁRIOS.
                     </div>
                   )}
@@ -9427,7 +10528,7 @@ export default function Home() {
               </CardHeader>
 
               <CardContent className="p-4 flex flex-col gap-3">
-                <p className="text-xs text-muted-foreground leading-relaxed">
+                <p className="text-xs text-zinc-400 leading-relaxed">
                   Fixos do mentor: 8, 11, 2 e 3. Eles ficam sempre monitorados,
                   mas precisam aparecer como pedra pré-branco para ganhar força
                   real.
@@ -9439,7 +10540,7 @@ export default function Home() {
                       key={item.number}
                       className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"
                     >
-                      <div className="text-[9px] text-muted-foreground font-mono uppercase tracking-widest">
+                      <div className="text-[9px] text-zinc-400 font-mono uppercase tracking-widest">
                         Numero
                       </div>
 
@@ -9447,7 +10548,7 @@ export default function Home() {
                         {item.number}
                       </div>
 
-                      <div className="mt-1 text-xs text-muted-foreground">
+                      <div className="mt-1 text-xs text-zinc-400">
                         {item.count}x antes do branco nas ultimas 3h
                       </div>
 
@@ -9458,7 +10559,7 @@ export default function Home() {
                             ? "text-green-400"
                             : item.label === "apoio/contexto"
                               ? "text-yellow-300"
-                              : "text-muted-foreground")
+                              : "text-zinc-400")
                         }
                       >
                         {item.label}
@@ -9469,9 +10570,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+            <Card className="xl:col-span-7 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono">
                   Leitura do Mentor
                 </CardTitle>
               </CardHeader>
@@ -9481,7 +10582,7 @@ export default function Home() {
                   {analysisReasons.map((reason, index) => (
                     <div
                       key={reason + "-" + String(index)}
-                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-zinc-400"
                     >
                       <span className="text-yellow-300">●</span> {reason}
                     </div>
@@ -9502,7 +10603,7 @@ export default function Home() {
                   {brainStatusLabel}
                 </h2>
 
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
                   O cérebro cruza Lista B35AL, horário atual, progressão para a
                   próxima hora, histórico, mercado ao vivo, puxadores, auditoria
                   verde e DNA do Branco Duplo.
@@ -9546,9 +10647,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-7 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+            <Card className="xl:col-span-7 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono">
                   Explicação do Cérebro Adaptativo
                 </CardTitle>
               </CardHeader>
@@ -9561,7 +10662,7 @@ export default function Home() {
                   ).map((reason: string, index: number) => (
                     <div
                       key={reason + "-" + String(index)}
-                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground"
+                      className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-zinc-400"
                     >
                       <span className="text-blue-300">●</span> {reason}
                     </div>
@@ -9570,9 +10671,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-12 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono">
+            <Card className="xl:col-span-12 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono">
                   Histórico carregado para o Cérebro
                 </CardTitle>
               </CardHeader>
@@ -9710,9 +10811,9 @@ export default function Home() {
               />
             </div>
 
-            <Card className="border-white/10 bg-card shadow-sm overflow-hidden rounded-3xl">
+            <Card className="border-white/10 bg-white/[0.022] backdrop-blur-sm shadow-sm overflow-hidden rounded-3xl">
               <CardHeader className="pb-3 pt-4 px-4 border-b border-white/10">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between gap-3">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono flex items-center justify-between gap-3">
                   <span>
                     Histórico 3000 - hora completa, quadrante e horario
                   </span>
@@ -9725,7 +10826,7 @@ export default function Home() {
 
               <CardContent className="p-0 overflow-x-auto">
                 <div className="min-w-[760px]">
-                  <div className="grid grid-cols-[80px_90px_100px_120px_110px_1fr] gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03] text-[10px] text-muted-foreground font-mono uppercase tracking-widest">
+                  <div className="grid grid-cols-[80px_90px_100px_120px_110px_1fr] gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03] text-[10px] text-zinc-400 font-mono uppercase tracking-widest">
                     <span>ID</span>
                     <span>Numero</span>
                     <span>Cor</span>
@@ -9736,7 +10837,7 @@ export default function Home() {
 
                   <div className="h-[650px] overflow-y-auto custom-scrollbar">
                     {loadingHistory && historyRows.length === 0 && (
-                      <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                      <div className="p-8 text-center text-xs text-zinc-400 font-mono">
                         CARREGANDO HISTÓRICO...
                       </div>
                     )}
@@ -9751,7 +10852,7 @@ export default function Home() {
                           key={spin.id}
                           className="grid grid-cols-[80px_90px_100px_120px_110px_1fr] gap-2 px-4 py-2 border-b border-white/5 hover:bg-white/[0.04] transition-colors items-center"
                         >
-                          <span className="text-[11px] font-mono text-muted-foreground">
+                          <span className="text-[11px] font-mono text-zinc-400">
                             #{spin.id}
                           </span>
 
@@ -9764,7 +10865,7 @@ export default function Home() {
                             {spin.number}
                           </div>
 
-                          <span className="text-[11px] font-mono uppercase text-muted-foreground">
+                          <span className="text-[11px] font-mono uppercase text-zinc-400">
                             {getColorName(spin.color)}
                           </span>
 
@@ -9784,7 +10885,7 @@ export default function Home() {
                     })}
 
                     {!loadingHistory && historyRows.length === 0 && (
-                      <div className="p-8 text-center text-xs text-muted-foreground font-mono">
+                      <div className="p-8 text-center text-xs text-zinc-400 font-mono">
                         NENHUM GIRO ENCONTRADO. CONECTE O PAINEL OU IMPORTE UM
                         HISTÓRICO.
                       </div>
@@ -9814,7 +10915,7 @@ export default function Home() {
                   Validação +{GREEN_VALIDATION_HOUSES}
                 </h2>
 
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+                <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
                   Toda força verde deve ser validada em até{" "}
                   {GREEN_VALIDATION_HOUSES} casas. Se não bater branco dentro da
                   janela, registra como verde não confirmou.
@@ -9849,9 +10950,9 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="xl:col-span-8 rounded-3xl border-border bg-card shadow-sm">
-              <CardHeader className="pb-3 pt-4 px-4 border-b border-border/50">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground font-mono flex items-center justify-between">
+            <Card className="xl:col-span-8 rounded-3xl border border-amber-300/10 bg-white/[0.022] shadow-[0_0_55px_rgba(251,191,36,0.06),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm shadow-sm">
+              <CardHeader className="pb-3 pt-4 px-4 border-b border-amber-300/10">
+                <CardTitle className="text-xs font-bold uppercase tracking-widest text-zinc-400 font-mono flex items-center justify-between">
                   <span>Histórico de verdes</span>
                   <span className="text-green-300">
                     janela: +{GREEN_VALIDATION_HOUSES} casas
@@ -9869,7 +10970,7 @@ export default function Home() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <div className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                               Registro verde
                             </div>
                             <div className="mt-1 text-lg font-black font-mono">
@@ -9919,7 +11020,7 @@ export default function Home() {
                         </div>
 
                         {row.reason && (
-                          <p className="mt-3 text-[10px] text-muted-foreground leading-relaxed">
+                          <p className="mt-3 text-[10px] text-zinc-400 leading-relaxed">
                             {row.reason}
                           </p>
                         )}
@@ -9932,7 +11033,7 @@ export default function Home() {
                     <h3 className="mt-3 text-lg font-black font-mono uppercase">
                       Auditoria pronta
                     </h3>
-                    <p className="mt-2 text-sm text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+                    <p className="mt-2 text-sm text-zinc-400 max-w-2xl mx-auto leading-relaxed">
                       Ainda não existe histórico salvo de verdes confirmados ou
                       não confirmados. Quando o verde ativar, esta tela mostra a
                       casa atual, as casas restantes e depois registra se
@@ -9949,7 +11050,7 @@ export default function Home() {
               <h2 className="text-lg font-bold font-mono uppercase tracking-tight">
                 Motor Estatistico B0-B35
               </h2>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-zinc-400 mt-1">
                 Modulos descritivos de leitura historica e estatistica focados
                 no branco do Double VIP Betou.
               </p>
@@ -9989,7 +11090,7 @@ export default function Home() {
                 ))}
               </div>
             ) : (
-              <div className="py-16 text-center text-muted-foreground font-mono text-sm">
+              <div className="py-16 text-center text-zinc-400 font-mono text-sm">
                 Aguardando dados dos modulos B0-B35...
               </div>
             )}

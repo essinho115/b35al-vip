@@ -35,7 +35,7 @@ import { computeB35 } from "../lib/vip-b35";
 const router: IRouter = Router();
 
 const GREEN_SCORE_LIMIT = 75;
-const GREEN_VALIDATION_HOUSES = 3;
+const GREEN_VALIDATION_HOUSES = 2;
 
 const HISTORY_RESPONSE_LIMIT = 3000;
 const DEEP_HISTORY_RESPONSE_LIMIT = 50000;

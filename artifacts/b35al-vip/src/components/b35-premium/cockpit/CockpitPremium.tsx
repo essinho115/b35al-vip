@@ -1,7 +1,11 @@
 import React from "react";
 import { ConfidenceGauge } from "./ConfidenceGauge";
 import { ConsensusBar, type ConsensusSegment } from "./ConsensusBar";
-import { NextTarget } from "./NextTarget";
+import {
+  NextTarget,
+  type SignalHouseResult,
+  type TargetEngineSnapshot,
+} from "./NextTarget";
 import { LiveAlert } from "./LiveAlert";
 
 export interface CockpitPremiumProps {
@@ -10,9 +14,35 @@ export interface CockpitPremiumProps {
   targetStatus?: string;
   distanceLabel?: string;
   reasons?: string[];
+  targetVerdictLabel?: string;
+  targetVerdictBadge?: string;
+  targetVerdictDetail?: string;
+  targetVerdictTone?:
+    | "green"
+    | "yellow"
+    | "red"
+    | "blue"
+    | "neutral"
+    | "purple";
+  targetAuditLabel?: string;
+  targetAuditWindow?: string;
+  targetAuditHouse?: number;
+  targetPullers?: string[];
+  targetAbsenceCurrent?: number;
+  targetAbsenceAverage?: number;
+  targetAbsenceMax?: number;
+  targetAbsenceLabel?: string;
+  targetPostWhiteLabel?: string;
+  targetPostWhiteDetail?: string;
+  targetAuditResults?: string[];
+  targetSignalHouseResults?: SignalHouseResult[];
+  targetSignalActive?: boolean;
+  targetDecisionEngine?: TargetEngineSnapshot;
+  targetAdaptiveEngine?: TargetEngineSnapshot;
   confidence?: number;
   brainScore?: number;
   panelScore?: number;
+  confidencePullers?: string[];
   consensus?: ConsensusSegment[];
   alertBadge?: string;
   alertTitle?: string;
@@ -28,9 +58,29 @@ export function CockpitPremium({
   targetStatus = "AGUARDANDO",
   distanceLabel = "sem alvo",
   reasons = [],
+  targetVerdictLabel,
+  targetVerdictBadge,
+  targetVerdictDetail,
+  targetVerdictTone,
+  targetAuditLabel,
+  targetAuditWindow,
+  targetAuditHouse,
+  targetPullers = [],
+  targetAbsenceCurrent,
+  targetAbsenceAverage,
+  targetAbsenceMax,
+  targetAbsenceLabel,
+  targetPostWhiteLabel,
+  targetPostWhiteDetail,
+  targetAuditResults = [],
+  targetSignalHouseResults = [],
+  targetSignalActive = false,
+  targetDecisionEngine,
+  targetAdaptiveEngine,
   confidence = 0,
   brainScore = 0,
   panelScore = 0,
+  confidencePullers = [],
   consensus = [],
   alertBadge = "AGUARDANDO",
   alertTitle = "Sem alerta ativo",
@@ -57,11 +107,33 @@ export function CockpitPremium({
           status={targetStatus}
           distanceLabel={distanceLabel}
           reasons={reasons}
+          verdictLabel={targetVerdictLabel}
+          verdictBadge={targetVerdictBadge}
+          verdictDetail={targetVerdictDetail}
+          verdictTone={targetVerdictTone}
+          auditLabel={targetAuditLabel}
+          auditWindow={targetAuditWindow}
+          auditHouse={targetAuditHouse}
+          absenceCurrent={targetAbsenceCurrent}
+          absenceAverage={targetAbsenceAverage}
+          absenceMax={targetAbsenceMax}
+          absenceLabel={targetAbsenceLabel}
+          postWhiteLabel={targetPostWhiteLabel}
+          postWhiteDetail={targetPostWhiteDetail}
+          auditResults={targetAuditResults}
+          signalHouseResults={targetSignalHouseResults}
+          signalActive={targetSignalActive}
+          decisionEngine={targetDecisionEngine}
+          adaptiveEngine={targetAdaptiveEngine}
         />
       </div>
 
       <div className="xl:col-span-3 grid gap-4">
-        <ConfidenceGauge value={confidence} label="Confiança" />
+        <ConfidenceGauge
+          value={confidence}
+          label="Confiança"
+          pullers={confidencePullers}
+        />
         <ConfidenceGauge value={brainScore} label="Cérebro" />
       </div>
 
