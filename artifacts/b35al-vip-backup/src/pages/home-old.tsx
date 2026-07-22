@@ -13,10 +13,17 @@ import {
   loadBrainWeights,
   saveBrainWeights,
 } from "@/components/b35-premium";
+
+import {
+  buildMarketSignature,
+  compareMarketSignatures,
+} from "@/lib/oracle/marketSignature";
+
+import { buildMarketMemory } from "@/lib/oracle/marketMemory";
+
+import { buildOracleDecision } from "@/lib/oracle/oracleDecision";
+
 import React, { useEffect, useMemo, useState } from "react";
-const [whiteConfettiBurst, setWhiteConfettiBurst] = useState(0);
-const [lastCelebratedWhiteKey, setLastCelebratedWhiteKey] = useState("");
-const [whiteConfettiReady, setWhiteConfettiReady] = useState(false);
 import * as XLSX from "xlsx";
 import {
   useGetVipStatus,
@@ -72,7 +79,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 
-const REFETCH_INTERVAL = 4000;
+const REFETCH_INTERVAL = 1000;
 
 /**
  * B35AL VIP — HISTÓRICO DUPLO
@@ -87,7 +94,7 @@ const REFETCH_INTERVAL = 4000;
  * REGRA:
  * não usar os 300 giros visuais como base do cérebro quando o backend entregar 3000.
  */
-const LIVE_PANEL_DISPLAY_LIMIT = 300;
+const LIVE_PANEL_DISPLAY_LIMIT = 500;
 
 // Cérebro operacional: leitura do momento sem pesar a tela
 const LIVE_BRAIN_HISTORY_LIMIT = 3000;
@@ -96,8 +103,8 @@ const LIVE_BRAIN_HISTORY_LIMIT = 3000;
 // Não renderizar esses giros na tela. Usar apenas para cálculo/resumo.
 const DEEP_AI_HISTORY_LIMIT = 50000;
 
-const HISTORY_REFETCH_INTERVAL = 12000;
-const DEEP_HISTORY_REFETCH_INTERVAL = 60000;
+const HISTORY_REFETCH_INTERVAL = 1000;
+const DEEP_HISTORY_REFETCH_INTERVAL = 12000;
 
 // Compatibilidade com nomes antigos.
 const LIVE_HISTORY_LIMIT = LIVE_PANEL_DISPLAY_LIMIT;
@@ -105,7 +112,7 @@ const FULL_HISTORY_LIMIT = LIVE_BRAIN_HISTORY_LIMIT;
 
 const LIVE_PULLERS_WINDOW_MS = 3 * 60 * 60 * 1000;
 const GREEN_VALIDATION_HOUSES = 2;
-const TZ = "America/Sao_Paulo";
+const TZ = "Europe/Lisbon";
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", {
   timeZone: TZ,
@@ -238,13 +245,18 @@ function isWhiteSpin(spin: any): boolean {
 }
 
 function formatHourKey(date: Date): string {
-  return String(date.getHours()).padStart(2, "0") + "h";
+  const parts = hourFmt.formatToParts(date);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+
+  return `${hour.padStart(2, "0")}h`;
 }
 
 function formatMinuteKey(date: Date): string {
-  return String(date.getMinutes()).padStart(2, "0");
-}
+  const parts = minuteFmt.formatToParts(date);
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
 
+  return minute.padStart(2, "0");
+}
 function minutesBetween(a: Date, b: Date): number {
   return Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
 }
@@ -515,7 +527,8 @@ function buildWhiteHourlyArchiveDays(history: any[]): WhiteHourlyArchiveDay[] {
           const hour = String(hourIndex).padStart(2, "0") + "h";
 
           const hourItems = items.filter(
-            (item) => item.date.getHours() === hourIndex,
+            (item) =>
+              Number(formatHourKey(item.date).replace("h", "")) === hourIndex,
           );
 
           const whiteItems = hourItems.filter((item) => isWhiteSpin(item.spin));
@@ -1333,6 +1346,9 @@ function WhiteConfettiOverlay({ burstKey }: { burstKey: number }) {
 }
 
 export default function Home() {
+  const [whiteConfettiBurst, setWhiteConfettiBurst] = useState(0);
+  const [lastCelebratedWhiteKey, setLastCelebratedWhiteKey] = useState("");
+  const [whiteConfettiReady, setWhiteConfettiReady] = useState(false);
   const queryClient = useQueryClient();
 
   const [deepHistoryImportStatus, setDeepHistoryImportStatus] = useState<
@@ -1534,8 +1550,8 @@ export default function Home() {
       const date = getSpinDate(spin);
       if (!date) return;
 
-      const hour = date.getHours();
-      const minute = date.getMinutes();
+      const hour = Number(formatHourKey(date).replace("h", ""));
+      const minute = Number(formatMinuteKey(date));
 
       const bucket = hourMap.get(hour);
       if (!bucket) return;
@@ -1591,7 +1607,7 @@ export default function Home() {
       const date = getSpinDate(spin);
       if (!date) return;
 
-      const minute = date.getMinutes();
+      const minute = Number(formatMinuteKey(date));
       minuteMap.set(minute, (minuteMap.get(minute) ?? 0) + 1);
     });
 
@@ -1723,8 +1739,8 @@ export default function Home() {
       const date = getSpinDate(spin);
       if (!date) return;
 
-      const hour = date.getHours();
-      const minute = date.getMinutes();
+      const hour = Number(formatHourKey(date).replace("h", ""));
+      const minute = Number(formatMinuteKey(date));
 
       const hourBucket = hourMap.get(hour);
       if (hourBucket) {
@@ -1794,7 +1810,9 @@ export default function Home() {
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
 
-    const currentHour = new Date().getHours();
+    const now = new Date();
+    const currentHour = Number(formatHourKey(now).replace("h", ""));
+
     const currentHourProfile = hourlyRows.find(
       (row) => row.hour === currentHour,
     );
@@ -1871,8 +1889,15 @@ export default function Home() {
     const now = new Date();
     const latestDate = getSpinDate(latestSpin);
 
-    const currentHour = latestDate?.getHours() ?? now.getHours();
-    const currentMinute = latestDate?.getMinutes() ?? now.getMinutes();
+    const currentHour =
+      latestDate != null
+        ? Number(formatHourKey(latestDate).replace("h", ""))
+        : Number(formatHourKey(now).replace("h", ""));
+
+    const currentMinute =
+      latestDate != null
+        ? Number(formatMinuteKey(latestDate))
+        : Number(formatMinuteKey(now));
     const currentNumber = getSpinNumber(latestSpin);
 
     const strongestHourHit = deepWhiteHistoryMap.strongestHours.find(
@@ -2162,10 +2187,24 @@ export default function Home() {
 
   const parseDeepHistoryTimeParts = (value: unknown) => {
     if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      const parts = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: TZ,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).formatToParts(value);
+
       return {
-        hours: value.getHours(),
-        minutes: value.getMinutes(),
-        seconds: value.getSeconds(),
+        hours: Number(
+          parts.find((part) => part.type === "hour")?.value ?? 0,
+        ),
+        minutes: Number(
+          parts.find((part) => part.type === "minute")?.value ?? 0,
+        ),
+        seconds: Number(
+          parts.find((part) => part.type === "second")?.value ?? 0,
+        ),
       };
     }
 
@@ -2396,7 +2435,7 @@ export default function Home() {
 
       setDeepHistoryImportStatus("importing");
 
-      const chunkSize = 200;
+      const chunkSize = 500;
       let importedTotal = 0;
       let skippedTotal = 0;
 
@@ -2555,25 +2594,61 @@ export default function Home() {
   };
 
   const normalizeVipSpinRows = (payload: unknown): any[] => {
-    if (Array.isArray(payload)) return payload;
+    let rows: any[] = [];
 
-    const maybePayload = payload as {
-      data?: unknown;
-      items?: unknown;
-      rows?: unknown;
-      spins?: unknown;
-      results?: unknown;
-    } | null;
+    if (Array.isArray(payload)) {
+      rows = payload;
+    } else {
+      const maybePayload = payload as {
+        data?: unknown;
+        items?: unknown;
+        rows?: unknown;
+        spins?: unknown;
+        results?: unknown;
+      } | null;
 
-    if (!maybePayload) return [];
+      if (!maybePayload) return [];
 
-    if (Array.isArray(maybePayload.data)) return maybePayload.data;
-    if (Array.isArray(maybePayload.items)) return maybePayload.items;
-    if (Array.isArray(maybePayload.rows)) return maybePayload.rows;
-    if (Array.isArray(maybePayload.spins)) return maybePayload.spins;
-    if (Array.isArray(maybePayload.results)) return maybePayload.results;
+      if (Array.isArray(maybePayload.data)) {
+        rows = maybePayload.data;
+      } else if (Array.isArray(maybePayload.items)) {
+        rows = maybePayload.items;
+      } else if (Array.isArray(maybePayload.rows)) {
+        rows = maybePayload.rows;
+      } else if (Array.isArray(maybePayload.spins)) {
+        rows = maybePayload.spins;
+      } else if (Array.isArray(maybePayload.results)) {
+        rows = maybePayload.results;
+      }
+    }
 
-    return [];
+    const getSpinTime = (spin: any): number => {
+      const rawTime =
+        spin?.createdAt ??
+        spin?.created_at ??
+        spin?.timestamp ??
+        spin?.time ??
+        spin?.date ??
+        spin?.updatedAt ??
+        spin?.updated_at;
+
+      const parsedTime = new Date(rawTime).getTime();
+
+      return Number.isFinite(parsedTime) ? parsedTime : 0;
+    };
+
+    return [...rows].sort((a, b) => {
+      const timeDifference = getSpinTime(b) - getSpinTime(a);
+
+      if (timeDifference !== 0) {
+        return timeDifference;
+      }
+
+      const idA = Number(a?.id ?? a?.spinId ?? 0);
+      const idB = Number(b?.id ?? b?.spinId ?? 0);
+
+      return idB - idA;
+    });
   };
 
   const handleImport = () => {
@@ -2737,7 +2812,7 @@ export default function Home() {
 
   /**
    * Separação oficial:
-   * liveSpins: 300 giros para visual.
+   * liveSpins: 500 giros para visual.
    * brainHistory: 3000 para cérebro.
    */
   const liveSpins = useMemo(() => {
@@ -2755,6 +2830,170 @@ export default function Home() {
     () => liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT),
     [liveSpins],
   );
+
+  /**
+   * B36 — Motor independente de Pós-Branco
+   *
+   * A posição do último branco na lista ao vivo representa a casa atual:
+   * índice 0 = branco acabou de sair / Casa 0;
+   * índice 1 = Casa 1;
+   * índice 2 = Casa 2;
+   * índice 3 = Casa 3;
+   * índice 4 = Casa 4;
+   * acima de 4 = janela encerrada.
+   */
+  const postWhiteCurrentHouse = useMemo(() => {
+    console.log("========== B36 ==========");
+    console.log("Total liveSpins:", liveSpins.length);
+
+    console.log(
+      "Primeiros 15 giros:",
+      liveSpins.slice(0, 15).map((g: any, index: number) => ({
+        index,
+        number: g.number,
+        color: g.color,
+        id: g.id,
+      })),
+    );
+
+    const whiteIndex = liveSpins.findIndex((g: any) => isWhiteSpin(g));
+
+    console.table(
+      liveSpins.slice(0, 20).map((g: any, index: number) => ({
+        index,
+        number: g.number,
+        color: g.color,
+        result: g.result,
+        value: g.value,
+        roll: g.roll,
+        isWhite: isWhiteSpin(g),
+      })),
+    );
+
+    console.log("Índice do branco:", whiteIndex);
+
+    if (whiteIndex >= 0) {
+      console.log("Branco encontrado:", liveSpins[whiteIndex]);
+    } else {
+      console.log("Nenhum branco encontrado nos 300 giros.");
+    }
+
+    if (!Array.isArray(liveSpins) || liveSpins.length === 0) {
+      return null;
+    }
+
+    return whiteIndex >= 0 ? whiteIndex : null;
+  }, [liveSpins]);
+
+  const postWhiteWindowOpen =
+    postWhiteCurrentHouse !== null && postWhiteCurrentHouse <= 4;
+
+  const postWhiteWindowFinished =
+    postWhiteCurrentHouse !== null && postWhiteCurrentHouse > 4;
+
+  const postWhiteRemainingHouses =
+    postWhiteCurrentHouse === null
+      ? null
+      : Math.max(0, 4 - postWhiteCurrentHouse);
+
+  const postWhiteHouseStrength =
+    postWhiteCurrentHouse === null
+      ? 0
+      : postWhiteCurrentHouse === 0
+        ? 94
+        : postWhiteCurrentHouse === 1
+          ? 88
+          : postWhiteCurrentHouse === 2
+            ? 80
+            : postWhiteCurrentHouse === 3
+              ? 69
+              : postWhiteCurrentHouse === 4
+                ? 58
+                : 0;
+
+  /**
+   * Score próprio do Pós-Branco.
+   *
+   * Ele usa o contexto do cérebro, mas não se mistura com o sinal principal.
+   */
+  const postWhiteScore = clampStrength(
+    postWhiteWindowOpen
+      ? postWhiteHouseStrength * 0.45 +
+          brainConfidence * 0.3 +
+          panelScore * 0.25
+      : 0,
+  );
+
+  const postWhiteConfidence = clampStrength(
+    postWhiteWindowOpen
+      ? brainConfidence * 0.55 +
+          brainLearningScore * 0.25 +
+          postWhiteHouseStrength * 0.2
+      : 0,
+  );
+
+  const postWhiteOpportunity =
+    postWhiteCurrentHouse === null
+      ? "SEM JANELA ATIVA"
+      : postWhiteCurrentHouse === 0
+        ? "BRANCO DUPLO IMEDIATO"
+        : postWhiteCurrentHouse === 1
+          ? "RETORNO RÁPIDO — CASA 1"
+          : postWhiteCurrentHouse === 2
+            ? "RETORNO FORTE — CASA 2"
+            : postWhiteCurrentHouse <= 4
+              ? "PERSISTÊNCIA PÓS-BRANCO"
+              : "JANELA FINALIZADA";
+
+  const postWhiteStatus =
+    postWhiteCurrentHouse === null
+      ? "AGUARDANDO BRANCO"
+      : postWhiteWindowFinished
+        ? "JANELA ENCERRADA"
+        : postWhiteScore >= 82 && postWhiteConfidence >= 68
+          ? "ENTRADA LIBERADA"
+          : postWhiteScore >= 68
+            ? "OBSERVAR FORTE"
+            : "JANELA ABERTA";
+
+  const postWhiteAction =
+    postWhiteCurrentHouse === null
+      ? "Aguardar novo branco"
+      : postWhiteWindowFinished
+        ? "Não entrar — janela encerrada"
+        : postWhiteStatus === "ENTRADA LIBERADA"
+          ? postWhiteCurrentHouse === 0
+            ? "Preparar proteção para branco duplo"
+            : `Entrada Pós-Branco na Casa ${postWhiteCurrentHouse}`
+          : postWhiteStatus === "OBSERVAR FORTE"
+            ? postWhiteCurrentHouse === 0
+              ? "Observar possível branco duplo"
+              : `Observar forte a Casa ${postWhiteCurrentHouse}`
+            : "Aguardar confirmação do contexto";
+
+  const postWhiteProtection =
+    postWhiteCurrentHouse === null || postWhiteWindowFinished
+      ? "Sem proteção ativa"
+      : postWhiteCurrentHouse === 0
+        ? "Proteção sugerida: Casas 1 e 2"
+        : postWhiteCurrentHouse === 1
+          ? "Proteção sugerida: Casa 2"
+          : postWhiteCurrentHouse === 2
+            ? "Proteção curta até Casa 3"
+            : postWhiteCurrentHouse === 3
+              ? "Última proteção na Casa 4"
+              : "Casa 4 — limite da janela";
+
+  const postWhiteAccentClass =
+    postWhiteStatus === "ENTRADA LIBERADA"
+      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 shadow-[0_0_30px_rgba(16,185,129,0.12)]"
+      : postWhiteStatus === "OBSERVAR FORTE"
+        ? "border-yellow-500/40 bg-yellow-500/10 text-yellow-300 shadow-[0_0_30px_rgba(234,179,8,0.10)]"
+        : postWhiteStatus === "JANELA ABERTA"
+          ? "border-violet-500/40 bg-violet-500/10 text-violet-300 shadow-[0_0_30px_rgba(139,92,246,0.10)]"
+          : postWhiteStatus === "JANELA ENCERRADA"
+            ? "border-red-500/30 bg-red-500/10 text-red-300"
+            : "border-zinc-700/80 bg-zinc-900/70 text-zinc-400";
 
   const historyRows = useMemo(
     () =>
@@ -2988,6 +3227,442 @@ export default function Home() {
             : "aguardando contexto",
     };
   });
+
+  const postWhiteCockpitCard = (
+    <div
+      className={
+        "rounded-3xl border p-4 shadow-lg transition-all duration-300 " +
+        postWhiteAccentClass
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[9px] font-mono uppercase tracking-[0.24em] opacity-80">
+              B36 • Inteligência de continuidade
+            </div>
+
+            <div className="mt-1 text-base font-black font-mono uppercase text-white">
+              ⚪ Pós-Branco IA
+            </div>
+          </div>
+
+          <div className="shrink-0 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-right">
+            <div className="text-[8px] uppercase tracking-[0.2em] text-zinc-400">
+              Força
+            </div>
+
+            <div className="text-xl font-black font-mono text-white">
+              {postWhiteScore}/100
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <span className="rounded-full border border-current/30 bg-black/20 px-3 py-1 text-[9px] font-black uppercase tracking-wider">
+            {postWhiteStatus}
+          </span>
+
+          <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1 text-[9px] font-mono text-zinc-300">
+            {postWhiteCurrentHouse === null
+              ? "Sem casa ativa"
+              : postWhiteCurrentHouse <= 4
+                ? `Casa ${postWhiteCurrentHouse} de 4`
+                : "Passou da Casa 4"}
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+          <div className="text-[8px] uppercase tracking-[0.18em] text-zinc-500">
+            Leitura atual
+          </div>
+
+          <div className="mt-1 text-[11px] font-black uppercase leading-snug text-white">
+            {postWhiteOpportunity}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between text-[8px] font-mono uppercase tracking-wider text-zinc-400">
+            <span>Linha da janela</span>
+
+            <span>
+              {postWhiteWindowOpen ? "Janela viva" : "Janela inativa"}
+            </span>
+          </div>
+
+          {(() => {
+            /*
+             * LINHA REAL DO PÓS-BRANCO
+             *
+             * Procura o último branco recebido e pega:
+             * - Casa 0: o próprio branco
+             * - Casa 1: primeira pedra após o branco
+             * - Casa 2: segunda pedra após o branco
+             * - Casa 3: terceira pedra após o branco
+             * - Casa 4: quarta pedra após o branco
+             */
+            const timelineSpins = [...liveSpins].sort((a, b) => {
+              const timeA = new Date(a.createdAt).getTime();
+              const timeB = new Date(b.createdAt).getTime();
+
+              return timeA - timeB;
+            });
+
+            let latestWhiteIndex = -1;
+
+            for (let index = timelineSpins.length - 1; index >= 0; index -= 1) {
+              if (isWhiteResult(timelineSpins[index])) {
+                latestWhiteIndex = index;
+                break;
+              }
+            }
+
+            const latestWhiteSpin =
+              latestWhiteIndex >= 0 ? timelineSpins[latestWhiteIndex] : null;
+
+            const postWhiteHouseSpins = [0, 1, 2, 3, 4].map((house) => {
+              if (latestWhiteIndex < 0) {
+                return null;
+              }
+
+              if (house === 0) {
+                return latestWhiteSpin;
+              }
+
+              return timelineSpins[latestWhiteIndex + house] ?? null;
+            });
+
+            const getHouseStoneNumber = (spin: any) => {
+              if (!spin) return null;
+
+              if (isWhiteResult(spin)) {
+                return 0;
+              }
+
+              const number = Number(spin.number);
+
+              return Number.isFinite(number) ? number : null;
+            };
+
+            const getStoneContext = (stoneNumber: number | null) => {
+              if (stoneNumber === null) {
+                return {
+                  type: "aguardando",
+                  label: "SEM RESULTADO",
+                  count: 0,
+                  isPuller: false,
+                  className: "text-zinc-500",
+                };
+              }
+
+              if (stoneNumber === 0) {
+                return {
+                  type: "white",
+                  label: "BRANCO",
+                  count: 0,
+                  isPuller: false,
+                  className: "text-cyan-300",
+                };
+              }
+
+              const pullerCount = pullerCounts[stoneNumber] ?? 0;
+
+              const isRelevantPuller = relevantPullers.some(
+                (item) => item.number === stoneNumber,
+              );
+
+              const isSupporterPuller = supporterPullers.some(
+                (item) => item.number === stoneNumber,
+              );
+
+              const isUniversalPuller = universalPullers.includes(stoneNumber);
+
+              if (isRelevantPuller) {
+                return {
+                  type: "relevant",
+                  label: `PUXADOR ${pullerCount}X`,
+                  count: pullerCount,
+                  isPuller: true,
+                  className: "text-emerald-300",
+                };
+              }
+
+              if (isUniversalPuller && pullerCount >= 1) {
+                return {
+                  type: "universal-active",
+                  label:
+                    pullerCount >= 2
+                      ? `UNIVERSAL ${pullerCount}X`
+                      : "UNIVERSAL • APOIO",
+                  count: pullerCount,
+                  isPuller: true,
+                  className: "text-yellow-300",
+                };
+              }
+
+              if (isUniversalPuller) {
+                return {
+                  type: "universal",
+                  label: "PUXADOR UNIVERSAL",
+                  count: 0,
+                  isPuller: true,
+                  className: "text-yellow-300",
+                };
+              }
+
+              if (isSupporterPuller || pullerCount === 1) {
+                return {
+                  type: "supporter",
+                  label: "APOIADOR 1X",
+                  count: 1,
+                  isPuller: true,
+                  className: "text-blue-300",
+                };
+              }
+
+              return {
+                type: "neutral",
+                label: "PEDRA NEUTRA",
+                count: 0,
+                isPuller: false,
+                className: "text-zinc-400",
+              };
+            };
+
+            const timelineRows = [0, 1, 2, 3, 4].map((house) => {
+              const spin = postWhiteHouseSpins[house];
+              const stoneNumber = getHouseStoneNumber(spin);
+              const context = getStoneContext(stoneNumber);
+
+              const current = postWhiteCurrentHouse === house;
+
+              const completed =
+                spin !== null &&
+                postWhiteCurrentHouse !== null &&
+                house < postWhiteCurrentHouse;
+
+              const waiting = spin === null;
+
+              const status =
+                house === 0 && spin
+                  ? "CONFIRMADO"
+                  : current
+                    ? "AGORA"
+                    : completed || spin
+                      ? "PASSOU"
+                      : "AGUARDA";
+
+              return {
+                house,
+                spin,
+                stoneNumber,
+                context,
+                current,
+                completed,
+                waiting,
+                status,
+              };
+            });
+
+            const pullersInsideWindow = timelineRows.filter(
+              (row) =>
+                row.house > 0 &&
+                row.stoneNumber !== null &&
+                row.context.isPuller,
+            );
+
+            return (
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-5 gap-1">
+                  {timelineRows.map((row) => {
+                    const isWhiteHouse = row.house === 0;
+
+                    const cardClassName = row.current
+                      ? row.context.isPuller
+                        ? "border-yellow-300/70 bg-yellow-400/15 text-white shadow-[0_0_18px_rgba(250,204,21,0.16)]"
+                        : "border-white/50 bg-white/15 text-white"
+                      : row.waiting
+                        ? "border-white/10 bg-black/20 text-zinc-500"
+                        : row.context.type === "relevant"
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                          : row.context.type === "universal-active" ||
+                              row.context.type === "universal"
+                            ? "border-yellow-400/40 bg-yellow-500/15 text-yellow-200"
+                            : row.context.type === "supporter"
+                              ? "border-blue-400/35 bg-blue-500/10 text-blue-200"
+                              : isWhiteHouse
+                                ? "border-cyan-400/35 bg-cyan-500/10 text-cyan-200"
+                                : "border-white/15 bg-black/25 text-zinc-300";
+
+                    return (
+                      <div
+                        key={`cockpit-post-white-${row.house}`}
+                        className={
+                          "relative min-w-0 rounded-lg border px-1 py-2 text-center transition-all " +
+                          cardClassName
+                        }
+                        title={
+                          row.stoneNumber === null
+                            ? `Casa ${row.house}: aguardando resultado`
+                            : row.house === 0
+                              ? "Branco que abriu a janela pós-branco"
+                              : `Casa ${row.house} • Pedra ${row.stoneNumber} • ${row.context.label}`
+                        }
+                      >
+                        {row.context.isPuller && row.house > 0 ? (
+                          <div className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-yellow-300/40 bg-yellow-400 px-1 text-[7px] font-black text-black">
+                            P
+                          </div>
+                        ) : null}
+
+                        <div className="truncate text-[7px] font-black uppercase tracking-wider">
+                          {isWhiteHouse ? "Branco" : `Casa ${row.house}`}
+                        </div>
+
+                        <div className="mt-1 text-base font-black font-mono leading-none">
+                          {row.stoneNumber === null ? "?" : row.stoneNumber}
+                        </div>
+
+                        <div
+                          className={
+                            "mt-1 truncate text-[6px] font-black uppercase leading-tight " +
+                            row.context.className
+                          }
+                        >
+                          {row.stoneNumber === null
+                            ? "SEM PEDRA"
+                            : row.context.label}
+                        </div>
+
+                        <div className="mt-1 text-[7px] font-black uppercase">
+                          {row.status}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[8px] uppercase tracking-[0.18em] text-zinc-500">
+                        Leitura das pedras
+                      </div>
+
+                      <div className="mt-1 text-[10px] font-black uppercase text-white">
+                        {latestWhiteSpin
+                          ? pullersInsideWindow.length > 0
+                            ? `${pullersInsideWindow.length} puxador${
+                                pullersInsideWindow.length > 1 ? "es" : ""
+                              } detectado${
+                                pullersInsideWindow.length > 1 ? "s" : ""
+                              } na janela`
+                            : "Nenhum puxador confirmado na janela"
+                          : "Aguardando um branco para abrir a janela"}
+                      </div>
+                    </div>
+
+                    <span
+                      className={
+                        "rounded-full border px-2 py-1 text-[8px] font-black uppercase " +
+                        (pullersInsideWindow.length >= 2
+                          ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                          : pullersInsideWindow.length === 1
+                            ? "border-yellow-400/30 bg-yellow-500/10 text-yellow-300"
+                            : "border-white/10 bg-black/20 text-zinc-400")
+                      }
+                    >
+                      {pullersInsideWindow.length >= 2
+                        ? "Confluência forte"
+                        : pullersInsideWindow.length === 1
+                          ? "Com apoio"
+                          : "Sem apoio"}
+                    </span>
+                  </div>
+
+                  {latestWhiteSpin ? (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {timelineRows
+                        .filter(
+                          (row) => row.house > 0 && row.stoneNumber !== null,
+                        )
+                        .map((row) => (
+                          <span
+                            key={`post-white-reading-${row.house}`}
+                            className={
+                              "rounded-full border px-2 py-1 text-[8px] font-mono font-black uppercase " +
+                              (row.context.type === "relevant"
+                                ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                                : row.context.type === "universal-active" ||
+                                    row.context.type === "universal"
+                                  ? "border-yellow-400/30 bg-yellow-500/10 text-yellow-300"
+                                  : row.context.type === "supporter"
+                                    ? "border-blue-400/30 bg-blue-500/10 text-blue-300"
+                                    : "border-white/10 bg-black/20 text-zinc-400")
+                            }
+                          >
+                            C{row.house}: {row.stoneNumber} •{" "}
+                            {row.context.label}
+                          </span>
+                        ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        <div className="h-2 overflow-hidden rounded-full bg-black/30">
+          <div
+            className="h-full rounded-full bg-current transition-all duration-500"
+            style={{
+              width: `${Math.max(3, Math.min(100, postWhiteScore))}%`,
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="text-[8px] uppercase tracking-[0.16em] text-zinc-500">
+              Confiança
+            </div>
+
+            <div className="mt-1 text-sm font-black font-mono text-white">
+              {postWhiteConfidence}/100
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="text-[8px] uppercase tracking-[0.16em] text-zinc-500">
+              Restantes
+            </div>
+
+            <div className="mt-1 text-sm font-black font-mono text-white">
+              {postWhiteRemainingHouses === null
+                ? "—"
+                : postWhiteRemainingHouses}
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+          <div className="text-[8px] uppercase tracking-[0.18em] text-zinc-500">
+            Ação do módulo
+          </div>
+
+          <div className="mt-1 text-sm font-black font-mono uppercase leading-snug text-white">
+            {postWhiteAction}
+          </div>
+
+          <div className="mt-2 text-[9px] leading-relaxed text-zinc-400">
+            {postWhiteProtection}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   const currentHourBucket = statsAny?.byHour?.find(
     (item: any) => Number(item.bucket) === currentHour,
@@ -3857,9 +4532,228 @@ export default function Home() {
     ? toNumber(cockpitNextTarget.distance, 0)
     : 0;
 
-  const cockpitTargetScore = cockpitNextTarget
-    ? toNumber(cockpitNextTarget.score, 0)
+  /*
+   * SCORE BRUTO DA CALCULADORA
+   *
+   * Esse valor continua preservado para auditoria e diagnóstico.
+   * Ele não deve ser usado sozinho como score operacional.
+   */
+  const cockpitTargetRawScore = cockpitNextTarget
+    ? toNumber(cockpitNextTarget.score ?? cockpitNextTarget.rawScore, 0)
     : 0;
+
+  /*
+   * AUDITORIA RECENTE
+   *
+   * Esta é a única declaração de greenAuditRows nesta região.
+   */
+  const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
+
+  const recentAuditHealth = useMemo(() => {
+    const rows = greenAuditRows.slice(0, 10);
+
+    let greenCount = 0;
+    let redCount = 0;
+    let pendingCount = 0;
+
+    rows.forEach((row: any) => {
+      const text = JSON.stringify(row ?? {})
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase();
+
+      const isRed =
+        text.includes('"STATUS":"RED"') ||
+        text.includes('"RESULT":"RED"') ||
+        text.includes('"OUTCOME":"RED"') ||
+        text.includes("NAO CONFIRMOU") ||
+        text.includes("NAO CONFIRMADO") ||
+        text.includes("SEM CONFIRMAR") ||
+        text.includes("SEM VALIDAR") ||
+        text.includes("NAO VALIDOU") ||
+        text.includes("LOSS") ||
+        text.includes("DERROTA") ||
+        text.includes("PERDEU") ||
+        text.includes("FALHOU");
+
+      const isGreen =
+        !isRed &&
+        (text.includes('"STATUS":"GREEN"') ||
+          text.includes('"RESULT":"GREEN"') ||
+          text.includes('"OUTCOME":"GREEN"') ||
+          text.includes("GREEN CONFIRMADO") ||
+          text.includes("CONFIRMOU NA CASA") ||
+          text.includes("CONFIRMOU CASA") ||
+          text.includes("CONFIRMOU G0") ||
+          text.includes("CONFIRMOU G1") ||
+          text.includes("CONFIRMOU G2") ||
+          text.includes("GANHOU") ||
+          text.includes("VITORIA") ||
+          text.includes("WIN"));
+
+      if (isRed) {
+        redCount += 1;
+      } else if (isGreen) {
+        greenCount += 1;
+      } else {
+        pendingCount += 1;
+      }
+    });
+
+    return {
+      total: rows.length,
+      greenCount,
+      redCount,
+      pendingCount,
+      greenRate:
+        rows.length > 0 ? Math.round((greenCount / rows.length) * 100) : 0,
+    };
+  }, [greenAuditRows]);
+
+  /*
+   * PUXADOR DO MERCADO X PUXADOR DO ALVO
+   *
+   * O tipo real de cockpitNextTarget possui hasPuller.
+   */
+  const cockpitTargetReasons = Array.isArray(cockpitNextTarget?.reasons)
+    ? cockpitNextTarget.reasons.map((reason: unknown) => String(reason))
+    : [];
+
+  const cockpitTargetReasonText = [
+    cockpitNextTarget?.statusLabel,
+    cockpitNextTarget?.forceLabel,
+    ...cockpitTargetReasons,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  const cockpitTargetHasSpecificPuller =
+    Boolean(cockpitNextTarget?.hasPuller) ||
+    cockpitTargetReasonText.includes("PUXADOR CONFIRMADO") ||
+    cockpitTargetReasonText.includes("PUXADOR ESPECIFICO") ||
+    cockpitTargetReasonText.includes("COM PUXADOR") ||
+    cockpitTargetReasonText.includes("PUXADOR NO ALVO");
+
+  const marketHasRelevantPullers = relevantPullers.length > 0;
+
+  const cockpitTargetPullerMessage = cockpitTargetHasSpecificPuller
+    ? "Puxador específico confirmado no alvo atual."
+    : marketHasRelevantPullers
+      ? `Existem puxadores fortes no mercado (${relevantPullers
+          .slice(0, 4)
+          .map((item) => `${item.number} • ${item.count}x`)
+          .join(", ")}), mas nenhum puxador específico confirmou este alvo.`
+      : "Nenhum puxador relevante confirmou o alvo atual.";
+
+  /*
+   * QUALIDADE DO MERCADO
+   */
+  const marketQualityText = JSON.stringify(statusAny?.marketQuality ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  const isLowMarketQuality =
+    marketQualityText.includes("BAIXA") ||
+    marketQualityText.includes("LOW") ||
+    marketQualityText.includes("RUIM");
+
+  /*
+   * MODO DEFENSIVO
+   */
+  const brainModeText = String(brainMode ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+
+  const isDefensiveMode =
+    brainModeText.includes("DEFENS") ||
+    cockpitTargetReasonText.includes("DEFENS");
+
+  /*
+   * PENALIDADES OPERACIONAIS
+   *
+   * Elas reduzem exageros, mas não apagam a oportunidade.
+   */
+  const cockpitTargetPullerPenalty = cockpitTargetHasSpecificPuller
+    ? 0
+    : marketHasRelevantPullers
+      ? 7
+      : 11;
+
+  const cockpitTargetAuditPenalty =
+    recentAuditHealth.redCount >= 9
+      ? 16
+      : recentAuditHealth.redCount >= 8
+        ? 14
+        : recentAuditHealth.redCount >= 6
+          ? 9
+          : recentAuditHealth.redCount >= 4
+            ? 5
+            : 0;
+
+  const cockpitTargetQualityPenalty = isLowMarketQuality ? 8 : 0;
+
+  const cockpitTargetDefensivePenalty = isDefensiveMode ? 5 : 0;
+
+  const cockpitTargetDistancePenalty =
+    cockpitTargetDistance < 0
+      ? 20
+      : cockpitTargetDistance > 15
+        ? 10
+        : cockpitTargetDistance > 5
+          ? 5
+          : 0;
+
+  /*
+   * CONSENSO OPERACIONAL
+   *
+   * Não usa adaptiveBrain porque ele é declarado mais abaixo.
+   */
+  const cockpitPanelBaseScore = clampStrength(panelScore);
+
+  const cockpitBrainBaseScore = clampStrength(
+    deepAdjustedWhiteDecision.finalScore,
+  );
+
+  const cockpitConsensusScore = clampStrength(
+    cockpitTargetRawScore * 0.42 +
+      cockpitPanelBaseScore * 0.33 +
+      cockpitBrainBaseScore * 0.25,
+  );
+
+  const cockpitTargetTotalPenalty =
+    cockpitTargetPullerPenalty +
+    cockpitTargetAuditPenalty +
+    cockpitTargetQualityPenalty +
+    cockpitTargetDefensivePenalty +
+    cockpitTargetDistancePenalty;
+
+  /*
+   * SCORE OPERACIONAL CORRIGIDO
+   */
+  const cockpitTargetScore = clampStrength(
+    cockpitConsensusScore - cockpitTargetTotalPenalty,
+  );
+
+  /*
+   * ALVO PREMIUM
+   *
+   * Score alto sozinho não é suficiente.
+   */
+  const cockpitTargetIsPremium =
+    cockpitTargetScore >= 88 &&
+    cockpitTargetHasSpecificPuller &&
+    !isLowMarketQuality &&
+    !isDefensiveMode &&
+    recentAuditHealth.redCount <= 5 &&
+    cockpitPanelBaseScore >= 75 &&
+    cockpitBrainBaseScore >= 78 &&
+    cockpitTargetDistance >= 0 &&
+    cockpitTargetDistance <= 5;
 
   const cockpitTargetConcepts = useMemo(() => {
     if (!cockpitNextTarget) {
@@ -3868,12 +4762,12 @@ export default function Home() {
 
     const concepts: string[] = [];
 
-    concepts.push("Janela válida: casa 0, G1 e G2. Casa 3 já é RED.");
+    concepts.push("Janela válida: Casa 0, G1 e G2. Casa 3 já é RED.");
 
     if (cockpitTargetDistance < 0) {
       concepts.push("Alvo vencido: precisa aguardar nova leitura.");
     } else if (cockpitTargetDistance === 0) {
-      concepts.push("Alvo no minuto atual: validar casa 0, 1, 2 e 3.");
+      concepts.push("Alvo no minuto atual: validar Casa 0, G1 e G2.");
     } else if (cockpitTargetDistance <= 3) {
       concepts.push(
         `Janela crítica próxima: faltam ${cockpitTargetDistance} min.`,
@@ -3884,11 +4778,33 @@ export default function Home() {
       );
     }
 
-    concepts.push(`Score do alvo: ${cockpitTargetScore.toFixed(0)}%.`);
+    concepts.push(
+      `Score bruto da calculadora: ${cockpitTargetRawScore.toFixed(0)}%.`,
+    );
 
     concepts.push(
-      `Score final ajustado: ${deepAdjustedWhiteDecision.finalScore}%.`,
+      `Score operacional corrigido: ${cockpitTargetScore.toFixed(0)}%.`,
     );
+
+    concepts.push(cockpitTargetPullerMessage);
+
+    if (recentAuditHealth.total > 0) {
+      concepts.push(
+        `Auditoria recente: ${recentAuditHealth.greenCount} GREEN e ${recentAuditHealth.redCount} RED nos últimos ${recentAuditHealth.total}.`,
+      );
+    }
+
+    if (isLowMarketQuality) {
+      concepts.push(
+        "Qualidade atual baixa: score operacional recebeu proteção.",
+      );
+    }
+
+    if (isDefensiveMode) {
+      concepts.push(
+        "Modo defensivo ativo: oportunidade preservada, mas sem liberação automática.",
+      );
+    }
 
     if (deepAdjustedWhiteDecision.historicalModifier > 0) {
       concepts.push(
@@ -3902,55 +4818,61 @@ export default function Home() {
       concepts.push("Histórico profundo neutro no alvo atual.");
     }
 
-    if (deepBrainInfluence.pullerScore >= 75) {
-      concepts.push(
-        `Puxador histórico forte: ${deepBrainInfluence.pullerScore}%.`,
-      );
-    }
-
     if (deepBrainInfluence.postWhiteScore >= 70) {
       concepts.push(
         `Pós-branco relevante: ${deepBrainInfluence.postWhiteScore}%.`,
       );
     }
 
-    if (Array.isArray(cockpitNextTarget.reasons)) {
-      cockpitNextTarget.reasons.slice(0, 3).forEach((reason) => {
-        if (reason && !concepts.includes(String(reason))) {
-          concepts.push(String(reason));
-        }
-      });
-    }
-
-    return concepts.slice(0, 8);
+    return concepts.slice(0, 10);
   }, [
     cockpitNextTarget,
     cockpitTargetDistance,
+    cockpitTargetRawScore,
     cockpitTargetScore,
+    cockpitTargetPullerMessage,
+    recentAuditHealth,
+    isLowMarketQuality,
+    isDefensiveMode,
     deepAdjustedWhiteDecision,
     deepBrainInfluence,
   ]);
 
-  const cockpitPanelScore = clampStrength(panelScore);
+  /*
+   * DECISÃO DO COCKPIT
+   */
+  const cockpitPanelScore = clampStrength(
+    cockpitNextTarget ? cockpitTargetScore : cockpitPanelBaseScore,
+  );
 
-  const cockpitDecision =
-    cockpitPanelScore >= 75
+  const cockpitDecision = cockpitTargetIsPremium
+    ? {
+        badge: "ENTRADA FORTE",
+        label: "ALVO PREMIUM CONFIRMADO",
+        detail:
+          "Confluência operacional completa: score, cérebro, puxador específico, qualidade e auditoria sustentam o alvo.",
+        borderClass: "border-green-500/40",
+        bgClass: "bg-green-500/15",
+        textClass: "text-green-300",
+        barClass: "bg-green-500",
+      }
+    : cockpitPanelScore >= 80
       ? {
-          badge: "ENTRADA FORTE",
-          label: "MOMENTO DE ENTRADA",
+          badge: "OBSERVAR FORTE",
+          label: "FORÇA ALTA, CONFIRMAÇÃO PENDENTE",
           detail:
-            "Confluência alta entre painel, cérebro e calculadora. Priorize o próximo alvo.",
-          borderClass: "border-green-500/40",
-          bgClass: "bg-green-500/15",
-          textClass: "text-green-300",
-          barClass: "bg-green-500",
+            "Existe força relevante, mas o alvo ainda não cumpre todos os critérios premium. Aguardar confirmação específica do fluxo.",
+          borderClass: "border-yellow-500/40",
+          bgClass: "bg-yellow-500/15",
+          textClass: "text-yellow-300",
+          barClass: "bg-yellow-500",
         }
-      : cockpitPanelScore >= 55
+      : cockpitPanelScore >= 65
         ? {
             badge: "OBSERVAR",
-            label: "PREPARAR ENTRADA",
+            label: "OPORTUNIDADE EM VALIDAÇÃO",
             detail:
-              "Sinais moderados. Acompanhe o próximo alvo e aguarde confirmação.",
+              "Sinais moderados ou contraditórios. Acompanhe a aproximação do alvo e aguarde puxador específico ou melhora da auditoria.",
             borderClass: "border-yellow-500/40",
             bgClass: "bg-yellow-500/15",
             textClass: "text-yellow-300",
@@ -3959,14 +4881,14 @@ export default function Home() {
         : {
             badge: "AGUARDAR",
             label: "SEM ENTRADA CLARA",
-            detail: "Confluência baixa. Melhor aguardar um cenário mais forte.",
-            borderClass: "border-white/15",
+            detail:
+              "A oportunidade pode continuar no radar, mas o contexto operacional ainda não confirma uma entrada segura.",
+            borderClass: "border-white/10",
             bgClass: "bg-white/[0.04]",
             textClass: "text-zinc-300",
             barClass: "bg-white/40",
           };
 
-  const greenAuditRows = (statusAny?.greenAudit ?? []) as any[];
   const activeGreenSignal = statusAny?.activeGreenSignal;
 
   const criticalWindowAlert = (() => {
@@ -4112,7 +5034,7 @@ export default function Home() {
         badge: "AGUARDANDO",
         title: "ALVO DENTRO DA JANELA",
         detail:
-          "Existe alvo forte dentro dos próximos 15 minutos. Manter leitura e aguardar aproximação.",
+          "Existe alvo forte dentro dos próximos 15 minutos. Manter leitura ativa e preparar validação conforme o minuto se aproxima da janela operacional.",
         target,
         distanceLabel: String(distance) + " min",
         action: "Acompanhar",
@@ -4391,11 +5313,7 @@ export default function Home() {
 
       const date = new Date(parsed);
 
-      return (
-        String(date.getHours()).padStart(2, "0") +
-        ":" +
-        String(date.getMinutes()).padStart(2, "0")
-      );
+      return timeFmt.format(date).slice(0, 5);
     };
 
     const seen = new Set<string>();
@@ -4458,10 +5376,9 @@ export default function Home() {
       active,
       redCount,
       greenCount,
-      label: active ? "MODO DEFENSIVO" : "Fluxo normal",
-      detail: active
-        ? "Muitos RED recentes. Só reforçar alvo com score premium, puxador 3h e confluência real."
-        : "Sem sequência crítica de RED nos últimos resultados.",
+      label: "Fluxo recente",
+      detail:
+        "Leitura recente disponível apenas para contexto. A decisão de continuar é manual.",
     };
   }, [cockpitAuditLastResults]);
 
@@ -4670,7 +5587,7 @@ export default function Home() {
       if (currentHouse > GREEN_VALIDATION_HOUSES) {
         return {
           label: "RED",
-          summary: "Auditoria do alvo: passou da casa 2, casa 3 já é RED.",
+          summary: "Auditoria do alvo: passou da casa 3, casa 4 já é RED.",
           house: currentHouse,
           status: "red",
         };
@@ -4870,7 +5787,7 @@ export default function Home() {
         label: "APROXIMANDO",
         badge: "JANELA PRÓXIMA",
         detail:
-          "Alvo perto do minuto. Preparar leitura, mas ainda aguardar chegar na janela operacional.",
+          "Alvo perto do minuto. Preparar leitura e validar confluência final com puxador, score premium e proteção até G2.",
         tone: finalScore >= 75 ? "yellow" : "neutral",
         score: finalScore,
       };
@@ -5399,6 +6316,245 @@ export default function Home() {
     };
   })();
 
+  const postWhiteHouseReading = (() => {
+    const recentSpins = sortedBrainSpins.slice(0, 20);
+
+    const whiteIndexes = recentSpins
+      .map((spin, index) => ({
+        spin,
+        index,
+      }))
+      .filter((item) => isWhiteResult(item.spin));
+
+    const formatSpinTime = (spin: any) => {
+      const rawTime =
+        spin?.createdAt ??
+        spin?.created_at ??
+        spin?.receivedAt ??
+        spin?.received_at ??
+        spin?.time ??
+        spin?.timestamp ??
+        null;
+
+      if (!rawTime) return "—";
+
+      try {
+        return timeFmt.format(new Date(rawTime));
+      } catch {
+        return "—";
+      }
+    };
+
+    if (whiteIndexes.length === 0) {
+      return {
+        active: false,
+        status: "SEM BRANCO RECENTE",
+        badge: "SEM BASE",
+        tone: "slate" as const,
+        lastWhiteDistance: null,
+        returnHouse: null,
+        hasDoubleWhite: false,
+        hasSecondHouseWhite: false,
+        hasThirdHouseWhite: false,
+        hasFourthHouseWhite: false,
+        hasDentadoWhite: false,
+        lastWhiteTime: "—",
+        message:
+          "O Oráculo ainda não encontrou branco recente suficiente para medir ausência pós-branco por casas.",
+        oraclePositive: null,
+        oracleBlocker:
+          "Sem branco recente para medir retorno curto, dentado ou ausência pós-branco.",
+      };
+    }
+
+    const lastWhite = whiteIndexes[0];
+    const previousWhite = whiteIndexes[1] ?? null;
+
+    const lastWhiteDistance = lastWhite.index;
+    const lastWhiteTime = formatSpinTime(lastWhite.spin);
+
+    const returnHouse =
+      previousWhite && previousWhite.index - lastWhite.index >= 1
+        ? previousWhite.index - lastWhite.index
+        : null;
+
+    const hasDoubleWhite = returnHouse === 1;
+    const hasSecondHouseWhite = returnHouse === 2;
+    const hasThirdHouseWhite = returnHouse === 3;
+    const hasFourthHouseWhite = returnHouse === 4;
+
+    const firstFive = recentSpins.slice(0, 5);
+    const hasDentadoWhite =
+      firstFive.length >= 5 &&
+      isWhiteResult(firstFive[0]) &&
+      !isWhiteResult(firstFive[1]) &&
+      isWhiteResult(firstFive[2]) &&
+      !isWhiteResult(firstFive[3]) &&
+      isWhiteResult(firstFive[4]);
+
+    const isReturnUntil4 =
+      hasDoubleWhite ||
+      hasSecondHouseWhite ||
+      hasThirdHouseWhite ||
+      hasFourthHouseWhite;
+
+    if (hasDentadoWhite) {
+      return {
+        active: true,
+        status: "BRANCO DENTADO",
+        badge: "DENTADO",
+        tone: "purple" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "Padrão branco → cor → branco → cor → branco detectado. O mercado está alternando branco com cor e o Oráculo trata isso como ciclo vivo, não como quebra suja.",
+        oraclePositive:
+          "Branco dentado detectado: branco alternando com cor, indicando ciclo pós-branco vivo.",
+        oracleBlocker: null,
+      };
+    }
+
+    if (hasDoubleWhite) {
+      return {
+        active: true,
+        status: "BRANCO DUPLO",
+        badge: "CASA 1",
+        tone: "green" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "Branco repetiu na casa 1 após o branco anterior. O Oráculo identifica retorno imediato e ciclo pós-branco ativo.",
+        oraclePositive:
+          "Branco duplo ativo: retorno imediato na casa 1 após o branco anterior.",
+        oracleBlocker: null,
+      };
+    }
+
+    if (hasSecondHouseWhite) {
+      return {
+        active: true,
+        status: "RETORNO NA 2ª CASA",
+        badge: "CASA 2",
+        tone: "green" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "O branco confirmou na segunda casa após o branco anterior. Mercado com repetição curta dentro da zona pós-branco.",
+        oraclePositive:
+          "Retorno pós-branco na 2ª casa: repetição curta detectada pelo Oráculo.",
+        oracleBlocker: null,
+      };
+    }
+
+    if (hasThirdHouseWhite) {
+      return {
+        active: true,
+        status: "RETORNO NA 3ª CASA",
+        badge: "CASA 3",
+        tone: "yellow" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "O branco confirmou na terceira casa após o branco anterior. Ainda é retorno pós-branco válido, com proteção operacional.",
+        oraclePositive:
+          "Retorno pós-branco na 3ª casa: repetição moderada dentro da zona de leitura.",
+        oracleBlocker: null,
+      };
+    }
+
+    if (hasFourthHouseWhite) {
+      return {
+        active: true,
+        status: "RETORNO NA 4ª CASA",
+        badge: "CASA 4",
+        tone: "yellow" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "O branco confirmou na quarta casa após o branco anterior. Retorno limite detectado; manter leitura com proteção até G2.",
+        oraclePositive:
+          "Retorno pós-branco na 4ª casa: retorno limite ainda válido para leitura protegida.",
+        oracleBlocker: null,
+      };
+    }
+
+    if (lastWhiteDistance <= 4 && !isReturnUntil4) {
+      return {
+        active: true,
+        status: "JANELA PÓS-BRANCO ABERTA",
+        badge: `${lastWhiteDistance} casa${lastWhiteDistance === 1 ? "" : "s"}`,
+        tone: "blue" as const,
+        lastWhiteDistance,
+        returnHouse,
+        hasDoubleWhite,
+        hasSecondHouseWhite,
+        hasThirdHouseWhite,
+        hasFourthHouseWhite,
+        hasDentadoWhite,
+        lastWhiteTime,
+        message:
+          "O último branco ainda está dentro da janela de 4 casas. O Oráculo monitora possível branco duplo, retorno curto ou dentado.",
+        oraclePositive:
+          "Janela pós-branco aberta: ainda dentro das 4 casas de retorno possível.",
+        oracleBlocker: null,
+      };
+    }
+
+    return {
+      active: true,
+      status: "AUSÊNCIA PÓS-BRANCO",
+      badge: `${lastWhiteDistance} casas`,
+      tone: "red" as const,
+      lastWhiteDistance,
+      returnHouse,
+      hasDoubleWhite,
+      hasSecondHouseWhite,
+      hasThirdHouseWhite,
+      hasFourthHouseWhite,
+      hasDentadoWhite,
+      lastWhiteTime,
+      message:
+        "O Oráculo mede ausência pós-branco: já se passaram " +
+        String(lastWhiteDistance) +
+        " casas sem novo branco. Essa ausência ajuda a separar mercado frio de mercado aquecendo para novo ciclo.",
+      oraclePositive: null,
+      oracleBlocker:
+        "Ausência pós-branco: " +
+        String(lastWhiteDistance) +
+        " casas sem novo branco desde o último branco.",
+    };
+  })();
+
   const doubleWhiteOperationalScore = toNumber(
     doubleWhiteDNA.operationalScore ?? doubleWhiteDNA.score,
     0,
@@ -5913,6 +7069,1653 @@ export default function Home() {
       minuteTemperature,
     "Quadrante atual: " + currentQuadrant,
   ];
+  const oracleFullContext = useMemo(() => {
+    return {
+      historical: {
+        deepHistoryTotal: deepHistoryRows.length,
+        deepWhiteTotal: deepAiBrain.totalWhites,
+        deepWhitePercent: deepAiBrain.whitePercent,
+        historicalScore: deepBrainInfluence.score,
+        historicalModifier: deepBrainInfluence.modifier,
+        postWhitePercent: toNumber(
+          (deepAiBrain as any)?.postWhiteWithin4Percent,
+          0,
+        ),
+      },
+
+      live: {
+        liveTotal: liveSpins.length,
+        currentAbsence,
+        averageGap,
+        maxAbsence: toNumber(stats?.maxAbsence, 0),
+        currentHour,
+        currentMinute,
+        currentQuadrant,
+      },
+
+      engines: {
+        panelScore: cockpitPanelScore,
+        adaptiveScore: adaptiveBrain.finalScore,
+        adaptiveConfidence: adaptiveBrain.confidence,
+        listScore: listDecisionScore,
+        finalAdjustedScore: deepAdjustedWhiteDecision.finalScore,
+        doubleWhiteScore: doubleWhiteOperationalScore,
+        postWhiteScore: doubleWhiteHistoricalScore,
+      },
+
+      pullers: {
+        relevant: relevantPullers,
+        supporters: supporterPullers,
+        confidence: confidencePullers3h,
+      },
+
+      target: {
+        time: cockpitNextTarget?.targetTime ?? "—",
+        distance: cockpitNextTarget?.distance ?? 999,
+        rawScore: cockpitNextTarget?.score ?? 0,
+        operationalScore: cockpitTargetScore,
+        hasPuller: cockpitNextTarget?.hasPuller ?? false,
+        forceLabel: cockpitNextTarget?.forceLabel ?? "—",
+      },
+
+      audit: {
+        recent: cockpitAuditLastResults.slice(0, 10),
+        status: cockpitTargetAudit.status,
+        label: cockpitTargetAudit.label,
+        house: cockpitTargetAudit.house,
+      },
+
+      postWhite: {
+        status: postWhiteHouseReading.status,
+        lastWhiteDistance: postWhiteHouseReading.lastWhiteDistance,
+        cycleAlive:
+          postWhiteHouseReading.hasDoubleWhite ||
+          postWhiteHouseReading.hasSecondHouseWhite ||
+          postWhiteHouseReading.hasThirdHouseWhite ||
+          postWhiteHouseReading.hasFourthHouseWhite ||
+          postWhiteHouseReading.hasDentadoWhite,
+      },
+
+      dna: {
+        hourScore: white3Strength,
+        minuteScore: currentMinuteWhitePercent,
+        marketScore: brainScore,
+        marketMode: brainMarketMode,
+        brainMode,
+      },
+    };
+  }, [
+    deepHistoryRows,
+    deepAiBrain,
+    deepBrainInfluence,
+    liveSpins,
+    currentAbsence,
+    averageGap,
+    stats,
+    currentHour,
+    currentMinute,
+    currentQuadrant,
+    cockpitPanelScore,
+    adaptiveBrain,
+    listDecisionScore,
+    deepAdjustedWhiteDecision,
+    doubleWhiteOperationalScore,
+    doubleWhiteHistoricalScore,
+    relevantPullers,
+    supporterPullers,
+    confidencePullers3h,
+    cockpitNextTarget,
+    cockpitTargetScore,
+    cockpitAuditLastResults,
+    cockpitTargetAudit,
+    postWhiteHouseReading,
+    white3Strength,
+    currentMinuteWhitePercent,
+    brainScore,
+    brainMarketMode,
+    brainMode,
+  ]);
+
+  const oracleDeepAnalysis = useMemo(() => {
+    const deepTotal = deepHistoryRows.length;
+    const liveTotal = liveSpins.length;
+
+    const deepWhiteTotal = deepHistoryRows.filter(isWhiteResult).length;
+    const liveWhiteTotal = liveSpins.filter(isWhiteResult).length;
+
+    const deepWhitePercent =
+      deepTotal > 0 ? (deepWhiteTotal / deepTotal) * 100 : 0;
+
+    const liveWhitePercent =
+      liveTotal > 0 ? (liveWhiteTotal / liveTotal) * 100 : 0;
+
+    let marketPhase = "NEUTRO";
+
+    if (deepWhitePercent > 0 && liveWhitePercent >= deepWhitePercent * 1.35) {
+      marketPhase = "ABUNDÂNCIA";
+    } else if (
+      deepWhitePercent > 0 &&
+      liveWhitePercent <= deepWhitePercent * 0.7
+    ) {
+      marketPhase = "DEVENDO";
+    } else if (averageGap > 0 && currentAbsence >= averageGap * 1.5) {
+      marketPhase = "PRESSÃO";
+    } else {
+      marketPhase = "NORMAL";
+    }
+    let rotationPhase = "NEUTRA";
+
+    if (
+      currentAbsence <= averageGap * 0.45 &&
+      liveWhitePercent > deepWhitePercent
+    ) {
+      rotationPhase = "PAGAMENTO";
+    } else if (currentAbsence >= averageGap * 1.6) {
+      rotationPhase = "ACUMULAÇÃO";
+    } else if (
+      currentAbsence <= averageGap * 0.25 &&
+      liveWhitePercent >= deepWhitePercent * 1.4
+    ) {
+      rotationPhase = "SATURAÇÃO";
+    } else {
+      rotationPhase = "TRANSIÇÃO";
+    }
+
+    let summary = "";
+
+    switch (marketPhase) {
+      case "ABUNDÂNCIA":
+        summary =
+          "O branco está saindo acima da média histórica. Mercado favorável para continuidade.";
+        break;
+
+      case "DEVENDO":
+        summary =
+          "O branco está abaixo da média histórica. Mercado acumulando pressão.";
+        break;
+
+      case "PRESSÃO":
+        summary =
+          "A ausência já ultrapassou a média histórica. Mercado em pressão.";
+        break;
+
+      default:
+        summary = "Mercado dentro do comportamento histórico esperado.";
+    }
+
+    const decisionExplanation =
+      marketPhase === "ABUNDÂNCIA"
+        ? "Classifiquei o mercado como abundante porque a taxa atual de branco está acima da média histórica. A leitura favorece continuidade, mas ainda precisa ser confirmada pelo fluxo atual."
+        : marketPhase === "DEVENDO"
+          ? "Classifiquei o mercado como devendo porque a frequência atual de branco está abaixo da média histórica. Existe pressão acumulada, mas isso não garante pagamento imediato."
+          : marketPhase === "PRESSÃO"
+            ? "Classifiquei o mercado em pressão porque a ausência atual ultrapassou a média histórica. O branco pode estar se aproximando, mas a decisão continua manual."
+            : "O mercado está dentro do padrão histórico. Não existe excesso claro de pagamento nem dívida forte de branco.";
+
+    const expectedBehavior =
+      rotationPhase === "PAGAMENTO"
+        ? "O mercado está pagando branco acima do ritmo normal. Historicamente, esse tipo de fase pode continuar por mais algumas casas antes de desacelerar."
+        : rotationPhase === "SATURAÇÃO"
+          ? "O mercado já pagou muito em pouco espaço. Historicamente, essa fase costuma perder força ou entrar em transição."
+          : rotationPhase === "ACUMULAÇÃO"
+            ? "O mercado está acumulando ausência. Historicamente, a pressão aumenta, mas o branco não tem obrigação de sair imediatamente."
+            : "O mercado está em transição. O próximo comportamento depende da confirmação do fluxo, da hora e dos números próximos do branco.";
+
+    const currentWindow = liveSpins.slice(0, 20);
+
+    const currentWindowWhiteCount = currentWindow.filter(isWhiteResult).length;
+
+    const currentWindowNumbers = currentWindow
+      .map((spin: any) => Number(spin.number))
+      .filter((number) => Number.isFinite(number));
+
+    const currentWindowAverageNumber =
+      currentWindowNumbers.length > 0
+        ? currentWindowNumbers.reduce((total, number) => total + number, 0) /
+          currentWindowNumbers.length
+        : 0;
+
+    const currentWindowLowCount = currentWindowNumbers.filter(
+      (number) => number >= 1 && number <= 4,
+    ).length;
+
+    const currentWindowHighCount = currentWindowNumbers.filter(
+      (number) => number >= 11 && number <= 14,
+    ).length;
+
+    const currentMarketSignature = buildMarketSignature({
+      phase: marketPhase,
+      rotation: rotationPhase,
+      absence: currentAbsence,
+      averageGap,
+      hour: currentHour,
+      minute: currentMinute,
+      quadrant: currentQuadrant,
+      whitePercent: liveWhitePercent,
+      averageNumber: currentWindowAverageNumber,
+      lowNumbers: currentWindowLowCount,
+      highNumbers: currentWindowHighCount,
+      pullers3h: relevantPullers.map((item) => item.number),
+    });
+
+    const historicalMatches: Array<{
+      similarity: number;
+      futureWhiteWithin6: boolean;
+    }> = [];
+
+    for (let index = 0; index <= deepHistoryRows.length - 26; index += 20) {
+      const historicalWindow = deepHistoryRows.slice(index, index + 20);
+
+      const historicalWhiteCount =
+        historicalWindow.filter(isWhiteResult).length;
+
+      const historicalNumbers = historicalWindow
+        .map((spin: any) => Number(spin.number))
+        .filter((number) => Number.isFinite(number));
+
+      const historicalAverageNumber =
+        historicalNumbers.length > 0
+          ? historicalNumbers.reduce((total, number) => total + number, 0) /
+            historicalNumbers.length
+          : 0;
+
+      const historicalLowCount = historicalNumbers.filter(
+        (number) => number >= 1 && number <= 4,
+      ).length;
+
+      const historicalHighCount = historicalNumbers.filter(
+        (number) => number >= 11 && number <= 14,
+      ).length;
+
+      const whiteDifference = Math.abs(
+        historicalWhiteCount - currentWindowWhiteCount,
+      );
+
+      const averageDifference = Math.abs(
+        historicalAverageNumber - currentWindowAverageNumber,
+      );
+
+      const lowDifference = Math.abs(
+        historicalLowCount - currentWindowLowCount,
+      );
+
+      const highDifference = Math.abs(
+        historicalHighCount - currentWindowHighCount,
+      );
+
+      /*
+       * AUSÊNCIA HISTÓRICA
+       *
+       * Mede quantas casas existiam desde o branco mais próximo
+       * no início de cada janela histórica.
+       */
+      const historicalWhiteIndex = historicalWindow.findIndex(isWhiteResult);
+
+      const historicalAbsence =
+        historicalWhiteIndex >= 0
+          ? historicalWhiteIndex
+          : historicalWindow.length;
+
+      /*
+       * PUXADORES HISTÓRICOS DAS 3H ANTERIORES
+       */
+      const historicalAnchorTime = new Date(
+        historicalWindow[0]?.createdAt ?? "",
+      ).getTime();
+
+      const historicalThreeHourStart =
+        historicalAnchorTime - LIVE_PULLERS_WINDOW_MS;
+
+      const historicalThreeHourSpins = deepHistoryRows
+        .filter((spin: any) => {
+          const spinTime = new Date(spin.createdAt).getTime();
+
+          return (
+            Number.isFinite(spinTime) &&
+            spinTime >= historicalThreeHourStart &&
+            spinTime <= historicalAnchorTime
+          );
+        })
+        .sort(
+          (a: any, b: any) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        );
+
+      const historicalPullerCounts: Record<number, number> = {};
+
+      historicalThreeHourSpins.forEach((spin: any, spinIndex: number) => {
+        if (!isWhiteResult(spin) || spinIndex === 0) return;
+
+        const previousSpin = historicalThreeHourSpins[spinIndex - 1];
+        const previousNumber = Number(previousSpin?.number);
+
+        if (Number.isFinite(previousNumber) && previousNumber !== 0) {
+          historicalPullerCounts[previousNumber] =
+            (historicalPullerCounts[previousNumber] ?? 0) + 1;
+        }
+      });
+
+      const historicalPullers3h = Object.entries(historicalPullerCounts)
+        .filter(([, count]) => count >= 2)
+        .map(([number]) => Number(number));
+
+      const historicalMarketSignature = {
+        phase:
+          historicalWhiteCount >= currentWindowWhiteCount + 2
+            ? "ABUNDÂNCIA"
+            : historicalWhiteCount <= currentWindowWhiteCount - 2
+              ? "DEVENDO"
+              : "NORMAL",
+
+        absence: historicalAbsence,
+
+        averageNumber: historicalAverageNumber,
+
+        lowNumbers: historicalLowCount,
+
+        highNumbers: historicalHighCount,
+
+        pullers3h: historicalPullers3h,
+      };
+
+      const currentAbsenceLimited = Math.min(
+        currentAbsence,
+        currentWindow.length,
+      );
+
+      const absenceDifference = Math.abs(
+        historicalAbsence - currentAbsenceLimited,
+      );
+
+      const signatureComparison = compareMarketSignatures(
+        currentMarketSignature,
+        historicalMarketSignature,
+        {
+          whiteDifference,
+          averageDifference,
+          lowDifference,
+          highDifference,
+          absenceDifference,
+        },
+      );
+
+      const similarity = signatureComparison.similarity;
+
+      if (similarity < 70) continue;
+
+      const futureWindow = deepHistoryRows.slice(index + 20, index + 26);
+
+      historicalMatches.push({
+        similarity,
+        futureWhiteWithin6: futureWindow.some(isWhiteResult),
+      });
+    }
+
+    const historicalMemory = buildMarketMemory(historicalMatches, 30);
+
+    const topHistoricalMatches = historicalMemory.topMatches;
+
+    const historicalMatchCount = historicalMemory.matchCount;
+
+    const historicalAverageSimilarity = historicalMemory.averageSimilarity;
+
+    const historicalFutureWhitePercent = historicalMemory.futureWhitePercent;
+
+    return {
+      marketPhase,
+
+      whiteDebt:
+        liveWhitePercent > 0 &&
+        deepWhitePercent > 0 &&
+        liveWhitePercent < deepWhitePercent * 0.8,
+
+      whiteAbundance:
+        liveWhitePercent > 0 &&
+        deepWhitePercent > 0 &&
+        liveWhitePercent > deepWhitePercent * 1.2,
+
+      historicalSimilarity: historicalAverageSimilarity,
+      futureWhiteChance: historicalFutureWhitePercent,
+      historicalMatchCount,
+
+      hotHour: false,
+      hotMinute: false,
+
+      rotationDNA: rotationPhase,
+
+      neighborStrength: 0,
+      pressure: 0,
+      confidence: 0,
+
+      deepTotal,
+      liveTotal,
+      deepWhiteTotal,
+      liveWhiteTotal,
+      deepWhitePercent,
+      liveWhitePercent,
+
+      summary,
+      decisionExplanation,
+      expectedBehavior,
+    };
+  }, [deepHistoryRows, liveSpins, averageGap, currentAbsence]);
+
+  const oracleB35 = useMemo(() => {
+    const positives: string[] = [];
+    const blockers: string[] = [];
+    const validations: string[] = [];
+    const fullContext = oracleFullContext;
+    validations.push(`Fase da roleta: ${oracleDeepAnalysis.rotationDNA}.`);
+
+    positives.push(oracleDeepAnalysis.summary);
+
+    /*
+     * MEMÓRIA OFICIAL DO ORÁCULO
+     *
+     * - 50.000 giros: comportamento histórico profundo
+     * - 300 giros: comportamento atual do mercado
+     */
+    const oracleDeepHistory = deepHistoryRows.slice(0, DEEP_AI_HISTORY_LIMIT);
+
+    const oracleLiveHistory = liveSpins.slice(0, LIVE_PANEL_DISPLAY_LIMIT);
+
+    const oracleDeepWhiteCount = oracleDeepHistory.filter(isWhiteResult).length;
+
+    const oracleLiveWhiteCount = oracleLiveHistory.filter(isWhiteResult).length;
+
+    const oracleDeepWhitePercent =
+      oracleDeepHistory.length > 0
+        ? (oracleDeepWhiteCount / oracleDeepHistory.length) * 100
+        : 0;
+
+    const oracleLiveWhitePercent =
+      oracleLiveHistory.length > 0
+        ? (oracleLiveWhiteCount / oracleLiveHistory.length) * 100
+        : 0;
+
+    const oracleWhiteBehaviorComparison =
+      oracleLiveWhitePercent >= oracleDeepWhitePercent * 1.3
+        ? "ABUNDÂNCIA ACIMA DO HISTÓRICO"
+        : oracleLiveWhitePercent <= oracleDeepWhitePercent * 0.7
+          ? "BRANCO ABAIXO DO HISTÓRICO"
+          : "BRANCO DENTRO DO PADRÃO HISTÓRICO";
+
+    /*
+     * O BRANCO ESTÁ DEVENDO OU JÁ PAGOU MUITO?
+     */
+
+    const oracleWhiteIsOwing =
+      oracleLiveWhitePercent < oracleDeepWhitePercent * 0.85;
+
+    const oracleWhiteIsAbundant =
+      oracleLiveWhitePercent > oracleDeepWhitePercent * 1.2;
+
+    const oracleWhiteMarketMessage = oracleWhiteIsOwing
+      ? "Mercado abaixo da média histórica. O branco está devendo."
+      : oracleWhiteIsAbundant
+        ? "Mercado acima da média histórica. O branco está em abundância."
+        : "Mercado dentro do comportamento histórico.";
+    /*
+     * COMPARAÇÃO DA HORA ATUAL COM O HISTÓRICO PROFUNDO
+     */
+
+    const oracleCurrentHour = currentHour ?? 0;
+
+    const oracleDeepCurrentHourSpins = oracleDeepHistory.filter((spin: any) => {
+      const date = new Date(spin.createdAt);
+
+      if (!Number.isFinite(date.getTime())) return false;
+
+      const spinHourLisbon = Number(
+        formatHourKey(date).replace("h", ""),
+      );
+
+      return spinHourLisbon === oracleCurrentHour;
+    });
+
+    const oracleLiveCurrentHourSpins = oracleLiveHistory.filter((spin: any) => {
+      const date = new Date(spin.createdAt);
+
+      if (!Number.isFinite(date.getTime())) return false;
+
+      const spinHourLisbon = Number(
+        formatHourKey(date).replace("h", ""),
+      );
+
+      return spinHourLisbon === oracleCurrentHour;
+    });
+
+    const oracleDeepCurrentHourWhites =
+      oracleDeepCurrentHourSpins.filter(isWhiteResult).length;
+
+    const oracleLiveCurrentHourWhites =
+      oracleLiveCurrentHourSpins.filter(isWhiteResult).length;
+
+    const oracleDeepCurrentHourWhitePercent =
+      oracleDeepCurrentHourSpins.length > 0
+        ? (oracleDeepCurrentHourWhites / oracleDeepCurrentHourSpins.length) *
+          100
+        : 0;
+
+    const oracleLiveCurrentHourWhitePercent =
+      oracleLiveCurrentHourSpins.length > 0
+        ? (oracleLiveCurrentHourWhites / oracleLiveCurrentHourSpins.length) *
+          100
+        : 0;
+
+    const oracleCurrentHourBehavior =
+      oracleLiveCurrentHourWhitePercent >
+      oracleDeepCurrentHourWhitePercent * 1.2
+        ? "HORA PAGANDO ACIMA DO HISTÓRICO"
+        : oracleLiveCurrentHourWhitePercent <
+            oracleDeepCurrentHourWhitePercent * 0.8
+          ? "HORA PAGANDO ABAIXO DO HISTÓRICO"
+          : "HORA DENTRO DO PADRÃO HISTÓRICO";
+
+    const hasPuller3h =
+      confidencePullers3h.length > 0 || relevantPullers.length > 0;
+
+    const pullerText =
+      confidencePullers3h.length > 0
+        ? confidencePullers3h.slice(0, 3).join(", ")
+        : relevantPullers.length > 0
+          ? relevantPullers
+              .slice(0, 3)
+              .map(
+                (item) =>
+                  String(item.number) + " (" + String(item.count) + "x)",
+              )
+              .join(", ")
+          : "";
+
+    const averageAbsenceSafe = Math.max(1, toNumber(averageGap, 0));
+    const absencePressure = currentAbsence / averageAbsenceSafe;
+
+    const retentionPressure =
+      absencePressure >= 1.55 ||
+      currentAbsence >= Math.round(averageAbsenceSafe * 1.7);
+
+    const brainStrong = brainScore >= 75 && brainConfidence >= 60;
+    const brainWeak = brainScore < 55 || brainConfidence < 45;
+
+    const adaptiveFinalScore = toNumber(
+      (adaptiveBrain as any)?.finalScore,
+      brainScore,
+    );
+    const adaptiveFinalConfidence = toNumber(
+      (adaptiveBrain as any)?.confidence,
+      brainConfidence,
+    );
+
+    const adaptiveStrong =
+      adaptiveFinalScore >= 75 && adaptiveFinalConfidence >= 60;
+
+    const doubleWhiteStrong =
+      doubleWhiteOperationalScore >= 70 || doubleWhiteHistoricalScore >= 70;
+
+    const marketText = String(brainMarketMode ?? "").toLowerCase();
+
+    const hasRetentionText =
+      marketText.includes("reten") ||
+      marketText.includes("press") ||
+      marketText.includes("aus");
+
+    const signalStatus = String(b35alLiveSignal?.status ?? "").toUpperCase();
+
+    const signalGreen =
+      signalStatus.includes("GREEN") || signalStatus.includes("CONFIRM");
+
+    const signalRed =
+      signalStatus.includes("RED") ||
+      signalStatus.includes("ENCERRADO") ||
+      signalStatus.includes("FALHOU");
+
+    const targetScore = toNumber(
+      (cockpitNextTarget as any)?.score,
+      cockpitPanelScore,
+    );
+
+    const targetDistance = toNumber((cockpitNextTarget as any)?.distance, 999);
+
+    const targetTimeLabel = String(
+      (cockpitNextTarget as any)?.targetTime ?? "—",
+    );
+
+    const hasActiveTarget = Boolean(cockpitNextTarget);
+
+    const targetVeryClose = targetDistance >= 0 && targetDistance <= 3;
+    const targetNow = targetDistance <= 0;
+
+    const targetVerdictText = String(
+      (cockpitTargetVerdict as any)?.label ?? "",
+    ).toUpperCase();
+
+    const targetVerdictBadge = String(
+      (cockpitTargetVerdict as any)?.badge ?? "",
+    ).toUpperCase();
+
+    const targetVerdictScore = toNumber(
+      (cockpitTargetVerdict as any)?.score,
+      targetScore,
+    );
+    /**
+     * REGRA OFICIAL — DECISÃO MANUAL
+     *
+     * Nenhum risco, RED, ausência de puxador, auditoria, quebra ou modo
+     * defensivo bloqueia automaticamente a oportunidade.
+     *
+     * Todas essas leituras continuam aparecendo como alertas informativos.
+     * A decisão de entrar, continuar, proteger ou parar pertence ao operador.
+     */
+    const targetRiskAlert =
+      targetVerdictText.includes("DEFENSIVO") ||
+      targetVerdictText.includes("ENCERRADO") ||
+      targetVerdictBadge.includes("BAIXA") ||
+      targetVerdictBadge.includes("RED");
+
+    const defensiveModeDetected = Boolean(
+      (cockpitRedPressureGuard as any)?.active,
+    );
+
+    const defensiveRedCount = toNumber(
+      (cockpitRedPressureGuard as any)?.redCount,
+      0,
+    );
+
+    const defensiveDetail = String(
+      (cockpitRedPressureGuard as any)?.detail ?? "",
+    );
+
+    const auditStatus = String(
+      (cockpitTargetAudit as any)?.status ?? "",
+    ).toLowerCase();
+
+    const auditLabel = String(
+      (cockpitTargetAudit as any)?.label ?? "",
+    ).toUpperCase();
+
+    const auditGreen = auditStatus === "green";
+
+    const auditRed = auditStatus === "red" || auditLabel.includes("RED");
+
+    const auditValidating =
+      auditStatus === "validating" ||
+      auditLabel.includes("LIBERADO") ||
+      auditLabel.includes("VALIDANDO");
+
+    const recentResults = cockpitAuditLastResults.slice(0, 10);
+
+    const recentRedCount = recentResults.filter((item: any) =>
+      String(item).toUpperCase().includes("RED"),
+    ).length;
+
+    const recentGreenCount = recentResults.filter((item: any) =>
+      String(item).toUpperCase().includes("GREEN"),
+    ).length;
+
+    const redSequencePressure =
+      recentResults.length >= 3 &&
+      recentResults
+        .slice(0, 3)
+        .every((item: any) => String(item).toUpperCase().includes("RED"));
+
+    /**
+     * RED é informação, não bloqueio.
+     */
+    const redPressure = false;
+
+    const greenRecovery = recentGreenCount >= 2 && recentRedCount <= 3;
+
+    const adjustedFinalScore = toNumber(
+      (deepAdjustedWhiteDecision as any)?.finalScore,
+      targetVerdictScore,
+    );
+
+    const deepModifier = toNumber((deepBrainInfluence as any)?.modifier, 0);
+
+    const deepScore = toNumber((deepBrainInfluence as any)?.score, 0);
+
+    const deepPositive =
+      deepModifier > 0 ||
+      deepScore >= 68 ||
+      adjustedFinalScore > targetScore + 3;
+
+    /**
+     * Histórico negativo continua sendo exibido como alerta,
+     * mas não reduz automaticamente a oportunidade.
+     */
+    const deepNegative =
+      deepModifier < 0 ||
+      deepScore <= 42 ||
+      adjustedFinalScore < targetScore - 5;
+
+    const calculatorStrong = listDecisionScore >= 70;
+    const calculatorWeak = listDecisionScore < 45;
+
+    const currentQuadrantLabel = String(currentQuadrant ?? "—");
+    const minuteText = String(minuteTemperature ?? "").toLowerCase();
+    const hourText = String(hourTemperature ?? "").toLowerCase();
+
+    const minuteFavorable =
+      minuteText.includes("quente") ||
+      minuteText.includes("forte") ||
+      minuteText.includes("aten") ||
+      String(currentMinute ?? "").endsWith("0") ||
+      String(currentMinute ?? "").endsWith("5");
+
+    const hourFavorable =
+      hourText.includes("quente") ||
+      hourText.includes("forte") ||
+      hourText.includes("aten");
+
+    const surfPressure =
+      retentionPressure &&
+      adjustedFinalScore >= 65 &&
+      (hasPuller3h || doubleWhiteStrong || hasRetentionText || hourFavorable);
+
+    const postWhiteHouseCycleAlive =
+      postWhiteHouseReading.hasDoubleWhite ||
+      postWhiteHouseReading.hasSecondHouseWhite ||
+      postWhiteHouseReading.hasThirdHouseWhite ||
+      postWhiteHouseReading.hasFourthHouseWhite ||
+      postWhiteHouseReading.hasDentadoWhite ||
+      postWhiteHouseReading.status === "JANELA PÓS-BRANCO ABERTA";
+
+    const postWhiteHouseAbsence =
+      postWhiteHouseReading.status === "AUSÊNCIA PÓS-BRANCO"
+        ? toNumber(postWhiteHouseReading.lastWhiteDistance, 0)
+        : 0;
+
+    const postWhiteAlive =
+      auditGreen ||
+      signalGreen ||
+      String((cockpitTargetAudit as any)?.label ?? "")
+        .toLowerCase()
+        .includes("pós") ||
+      String((cockpitTargetAudit as any)?.label ?? "")
+        .toLowerCase()
+        .includes("pos") ||
+      String((cockpitTargetAudit as any)?.status ?? "")
+        .toLowerCase()
+        .includes("green") ||
+      postWhiteHouseCycleAlive;
+
+    const recentWhiteAbundance =
+      recentGreenCount >= 2 || auditGreen || signalGreen || doubleWhiteStrong;
+
+    const whiteAbundanceMode =
+      recentWhiteAbundance &&
+      (postWhiteAlive || doubleWhiteStrong || adjustedFinalScore >= 55);
+
+    const marketOwingWhite =
+      retentionPressure ||
+      currentAbsence >= Math.round(averageAbsenceSafe * 1.35);
+
+    const postWhiteWithContext =
+      postWhiteHouseCycleAlive ||
+      (postWhiteAlive &&
+        marketOwingWhite &&
+        (hasPuller3h || doubleWhiteStrong || adjustedFinalScore >= 70));
+
+    const liveWhiteContinuation =
+      postWhiteHouseCycleAlive ||
+      postWhiteWithContext ||
+      (postWhiteAlive && hasPuller3h) ||
+      (postWhiteAlive && adjustedFinalScore >= 75);
+
+    const surfBreakCandidate =
+      surfPressure && hasPuller3h && adjustedFinalScore >= 75;
+
+    /**
+     * Estes riscos são apenas informativos.
+     */
+    const realRiskBreak =
+      adjustedFinalScore < 65 &&
+      adaptiveFinalScore < 60 &&
+      !hasPuller3h &&
+      !postWhiteHouseCycleAlive &&
+      !postWhiteWithContext &&
+      !liveWhiteContinuation &&
+      !doubleWhiteStrong &&
+      !whiteAbundanceMode;
+
+    const dirtyBreak =
+      surfPressure &&
+      realRiskBreak &&
+      !postWhiteHouseCycleAlive &&
+      !whiteAbundanceMode;
+
+    const alternationPressure =
+      recentGreenCount >= 1 &&
+      recentRedCount >= 2 &&
+      !greenRecovery &&
+      !postWhiteHouseCycleAlive &&
+      !postWhiteWithContext &&
+      !liveWhiteContinuation;
+
+    /**
+     * O Oráculo pode reconhecer força premium mesmo com alertas.
+     * Nenhum alerta cancela automaticamente a oportunidade.
+     */
+    const premiumOverrideByOracle =
+      adjustedFinalScore >= 80 &&
+      (hasPuller3h ||
+        whiteAbundanceMode ||
+        doubleWhiteStrong ||
+        postWhiteHouseCycleAlive ||
+        liveWhiteContinuation) &&
+      (deepPositive ||
+        calculatorStrong ||
+        auditGreen ||
+        signalGreen ||
+        auditValidating ||
+        adaptiveFinalScore >= 75);
+
+    positives.push(
+      `Base do Oráculo: ${oracleDeepHistory.length.toLocaleString("pt-BR")} giros históricos e ${oracleLiveHistory.length.toLocaleString("pt-BR")} giros ao vivo.`,
+    );
+
+    positives.push(
+      `Comparação geral: ${oracleWhiteBehaviorComparison}. Histórico ${oracleDeepWhitePercent.toFixed(2)}% • Atual ${oracleLiveWhitePercent.toFixed(2)}%.`,
+    );
+
+    positives.push(oracleWhiteMarketMessage);
+
+    validations.push(
+      `Hora ${String(oracleCurrentHour).padStart(2, "0")}h: ${oracleCurrentHourBehavior}. Histórico ${oracleDeepCurrentHourWhitePercent.toFixed(2)}% • Atual ${oracleLiveCurrentHourWhitePercent.toFixed(2)}%.`,
+    );
+
+    /*
+     * NÚMEROS PRÓXIMOS DO BRANCO NO HISTÓRICO PROFUNDO
+     */
+
+    const oracleWhiteNeighborCounts: Record<number, number> = {};
+
+    oracleDeepHistory.forEach((spin: any, index: number) => {
+      if (!isWhiteResult(spin)) return;
+
+      const previousSpin = index > 0 ? oracleDeepHistory[index - 1] : null;
+      const nextSpin =
+        index < oracleDeepHistory.length - 1
+          ? oracleDeepHistory[index + 1]
+          : null;
+
+      const previousNumber = Number(previousSpin?.number);
+      const nextNumber = Number(nextSpin?.number);
+
+      if (Number.isFinite(previousNumber) && previousNumber !== 0) {
+        oracleWhiteNeighborCounts[previousNumber] =
+          (oracleWhiteNeighborCounts[previousNumber] ?? 0) + 1;
+      }
+
+      if (Number.isFinite(nextNumber) && nextNumber !== 0) {
+        oracleWhiteNeighborCounts[nextNumber] =
+          (oracleWhiteNeighborCounts[nextNumber] ?? 0) + 1;
+      }
+    });
+
+    const oracleTopWhiteNeighbors = Object.entries(oracleWhiteNeighborCounts)
+      .map(([number, count]) => ({
+        number: Number(number),
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    if (oracleTopWhiteNeighbors.length > 0) {
+      positives.push(
+        "Números historicamente próximos do branco: " +
+          oracleTopWhiteNeighbors
+            .slice(0, 6)
+            .map((item) => `${item.number} (${item.count}x)`)
+            .join(", ") +
+          ".",
+      );
+
+      validations.push(
+        "DNA numérico próximo do branco carregado pela base histórica.",
+      );
+    }
+
+    /*
+     * PEDRAS ATUAIS QUE TÊM PROXIMIDADE HISTÓRICA COM O BRANCO
+     */
+    const oracleTopNeighborNumbers = new Set(
+      oracleTopWhiteNeighbors.map((item) => item.number),
+    );
+
+    const oracleRecentNumbers = oracleLiveHistory
+      .slice(0, 12)
+      .map((spin: any) => Number(spin.number))
+      .filter((number) => Number.isFinite(number) && number !== 0);
+
+    const oracleActiveWhiteNeighbors = oracleRecentNumbers.filter(
+      (number, index, source) =>
+        oracleTopNeighborNumbers.has(number) &&
+        source.indexOf(number) === index,
+    );
+
+    if (oracleActiveWhiteNeighbors.length > 0) {
+      positives.push(
+        "Pedras atuais próximas do DNA histórico do branco: " +
+          oracleActiveWhiteNeighbors.join(", ") +
+          ".",
+      );
+
+      /*
+       * ASSINATURA ATUAL DO MERCADO
+       *
+       * Usa os 20 giros mais recentes para comparar
+       * o comportamento atual com os 50 mil históricos.
+       */
+      const oracleCurrentWindow = oracleLiveHistory.slice(0, 20);
+
+      const oracleCurrentWindowWhites =
+        oracleCurrentWindow.filter(isWhiteResult).length;
+
+      const oracleCurrentWindowNumbers = oracleCurrentWindow
+        .map((spin: any) => Number(spin.number))
+        .filter((number) => Number.isFinite(number));
+
+      const oracleCurrentWindowAverage =
+        oracleCurrentWindowNumbers.length > 0
+          ? oracleCurrentWindowNumbers.reduce(
+              (total, number) => total + number,
+              0,
+            ) / oracleCurrentWindowNumbers.length
+          : 0;
+
+      const oracleCurrentWindowLowNumbers = oracleCurrentWindowNumbers.filter(
+        (number) => number >= 1 && number <= 4,
+      ).length;
+
+      const oracleCurrentWindowHighNumbers = oracleCurrentWindowNumbers.filter(
+        (number) => number >= 11 && number <= 14,
+      ).length;
+
+      /*
+       * COMPARADOR DE JANELAS HISTÓRICAS
+       *
+       * Procura blocos de 20 giros nos 50 mil históricos
+       * com comportamento parecido ao mercado atual.
+       */
+      const oracleHistoricalMatches: Array<{
+        similarity: number;
+        futureWhiteDistance: number | null;
+        futureWhiteWithin6: boolean;
+      }> = [];
+
+      for (let index = 0; index <= oracleDeepHistory.length - 26; index += 20) {
+        const historicalWindow = oracleDeepHistory.slice(index, index + 20);
+
+        const historicalNumbers = historicalWindow
+          .map((spin: any) => Number(spin.number))
+          .filter((number) => Number.isFinite(number));
+
+        if (historicalNumbers.length < 15) continue;
+
+        const historicalWhites = historicalWindow.filter(isWhiteResult).length;
+
+        const historicalAverage =
+          historicalNumbers.reduce((total, number) => total + number, 0) /
+          historicalNumbers.length;
+
+        const historicalLowNumbers = historicalNumbers.filter(
+          (number) => number >= 1 && number <= 4,
+        ).length;
+
+        const historicalHighNumbers = historicalNumbers.filter(
+          (number) => number >= 11 && number <= 14,
+        ).length;
+
+        const whiteDifference = Math.abs(
+          historicalWhites - oracleCurrentWindowWhites,
+        );
+
+        const averageDifference = Math.abs(
+          historicalAverage - oracleCurrentWindowAverage,
+        );
+
+        const lowDifference = Math.abs(
+          historicalLowNumbers - oracleCurrentWindowLowNumbers,
+        );
+
+        const highDifference = Math.abs(
+          historicalHighNumbers - oracleCurrentWindowHighNumbers,
+        );
+
+        const similarity = clampStrength(
+          100 -
+            whiteDifference * 18 -
+            averageDifference * 4 -
+            lowDifference * 5 -
+            highDifference * 5,
+        );
+
+        if (similarity < 72) continue;
+
+        const futureWindow = oracleDeepHistory.slice(index + 20, index + 26);
+
+        const futureWhiteIndex = futureWindow.findIndex(isWhiteResult);
+
+        oracleHistoricalMatches.push({
+          similarity,
+          futureWhiteDistance:
+            futureWhiteIndex >= 0 ? futureWhiteIndex + 1 : null,
+          futureWhiteWithin6: futureWhiteIndex >= 0,
+        });
+      }
+
+      oracleHistoricalMatches.sort((a, b) => b.similarity - a.similarity);
+
+      const oracleTopHistoricalMatches = oracleHistoricalMatches.slice(0, 30);
+
+      const oracleHistoricalMatchCount = oracleTopHistoricalMatches.length;
+
+      const oracleHistoricalFutureWhiteCount =
+        oracleTopHistoricalMatches.filter(
+          (match) => match.futureWhiteWithin6,
+        ).length;
+
+      const oracleHistoricalFutureWhitePercent =
+        oracleHistoricalMatchCount > 0
+          ? Math.round(
+              (oracleHistoricalFutureWhiteCount / oracleHistoricalMatchCount) *
+                100,
+            )
+          : 0;
+
+      const oracleHistoricalAverageSimilarity =
+        oracleHistoricalMatchCount > 0
+          ? Math.round(
+              oracleTopHistoricalMatches.reduce(
+                (total, match) => total + match.similarity,
+                0,
+              ) / oracleHistoricalMatchCount,
+            )
+          : 0;
+
+      if (oracleHistoricalMatchCount > 0) {
+        positives.push(
+          "Memória histórica: " +
+            String(oracleHistoricalMatchCount) +
+            " mercados parecidos encontrados, com similaridade média de " +
+            String(oracleHistoricalAverageSimilarity) +
+            "%.",
+        );
+
+        validations.push(
+          "Nos mercados parecidos, " +
+            String(oracleHistoricalFutureWhitePercent) +
+            "% tiveram branco nas próximas 6 casas.",
+        );
+      }
+
+      validations.push(
+        "Mercado atual apresenta números historicamente próximos do branco.",
+      );
+    }
+    positives.push(
+      `Contexto completo: histórico ${fullContext.historical.deepHistoryTotal.toLocaleString("pt-BR")} giros • ao vivo ${fullContext.live.liveTotal} giros • alvo ${fullContext.target.time} • score operacional ${Math.round(fullContext.target.operationalScore)}%.`,
+    );
+
+    validations.push(
+      `Motores: Painel ${Math.round(fullContext.engines.panelScore)}% • Cérebro ${Math.round(fullContext.engines.adaptiveScore)}% • Lista ${Math.round(fullContext.engines.listScore)}% • Histórico ${Math.round(fullContext.historical.historicalScore ?? 0)}%.`,
+    );
+
+    if (fullContext.historical.deepHistoryTotal > 0) {
+      positives.push(
+        `Base histórica consultada: ${fullContext.historical.deepHistoryTotal.toLocaleString("pt-BR")} giros.`,
+      );
+
+      positives.push(
+        `Brancos históricos: ${fullContext.historical.deepWhiteTotal.toLocaleString("pt-BR")} (${fullContext.historical.deepWhitePercent.toFixed(2)}%).`,
+      );
+
+      validations.push(
+        `Histórico profundo influencia ${Math.round(fullContext.historical.historicalScore)}% da decisão atual.`,
+      );
+    }
+    if (fullContext.live.liveTotal > 0) {
+      validations.push(
+        `Leitura atual: ausência ${fullContext.live.currentAbsence} • média ${fullContext.live.averageGap.toFixed(
+          1,
+        )} • hora ${String(fullContext.live.currentHour).padStart(
+          2,
+          "0",
+        )}h • minuto ${String(fullContext.live.currentMinute).padStart(
+          2,
+          "0",
+        )}.`,
+      );
+
+      validations.push(
+        `Contexto do alvo: ${fullContext.target.time} • distância ${fullContext.target.distance} min • score bruto ${Math.round(
+          fullContext.target.rawScore,
+        )}% • score operacional ${Math.round(
+          fullContext.target.operationalScore,
+        )}%.`,
+      );
+    }
+    validations.push(
+      `Consenso atual: Painel ${Math.round(
+        fullContext.engines.panelScore,
+      )}% • Cérebro ${Math.round(
+        fullContext.engines.adaptiveScore,
+      )}% • Confiança ${Math.round(
+        fullContext.engines.adaptiveConfidence,
+      )}% • Lista ${Math.round(
+        fullContext.engines.listScore,
+      )}% • Final ajustado ${Math.round(
+        fullContext.engines.finalAdjustedScore,
+      )}%.`,
+    );
+
+    validations.push(
+      `Auditoria atual: ${String(fullContext.audit.label)} • status ${String(
+        fullContext.audit.status,
+      )} • casa ${String(fullContext.audit.house)}.`,
+    );
+
+    validations.push(
+      `Pós-branco: ${String(fullContext.postWhite.status)} • distância ${String(
+        fullContext.postWhite.lastWhiteDistance ?? "—",
+      )} casas • ${
+        fullContext.postWhite.cycleAlive
+          ? "ciclo vivo"
+          : "sem confirmação atual"
+      }.`,
+    );
+
+    validations.push(
+      `Hora atual: ${oracleCurrentHourBehavior} • histórico ${oracleDeepCurrentHourWhitePercent.toFixed(
+        2,
+      )}% • ao vivo ${oracleLiveCurrentHourWhitePercent.toFixed(2)}%.`,
+    );
+
+    if (retentionPressure) {
+      positives.push(
+        "Ausência/pressão acima do normal: " +
+          String(currentAbsence) +
+          " contra média " +
+          averageGap.toFixed(1) +
+          ".",
+      );
+
+      validations.push("Retenção/ausência ativa.");
+    } else {
+      blockers.push("Alerta informativo: ausência ainda controlada.");
+    }
+
+    if (hasPuller3h) {
+      positives.push("Puxador real 3h no radar: " + pullerText + ".");
+
+      validations.push("Puxador real 3h confirmado.");
+    } else {
+      blockers.push(
+        "Alerta informativo: sem puxador real repetido nas últimas 3h.",
+      );
+    }
+
+    if (brainStrong || adaptiveStrong) {
+      positives.push(
+        "Cérebro Adaptativo alinhado: " +
+          String(Math.round(adaptiveFinalScore)) +
+          "% com confiança " +
+          String(Math.round(adaptiveFinalConfidence)) +
+          "%.",
+      );
+
+      validations.push("Cérebro Adaptativo alinhado.");
+    }
+
+    if (brainWeak) {
+      blockers.push(
+        "Alerta informativo: Cérebro Adaptativo ainda com força reduzida.",
+      );
+    }
+
+    if (whiteAbundanceMode) {
+      positives.push(
+        "Abundância de branco detectada. O Oráculo reconhece sequência viva, chuvinha e ciclo ativo.",
+      );
+
+      validations.push("Chuvinha/ciclo vivo de branco.");
+    }
+
+    if (postWhiteWithContext) {
+      positives.push(
+        "Branco recente com contexto: mercado devendo, puxador, DNA ou score sustentando continuidade.",
+      );
+
+      validations.push("Pós-branco com contexto favorável.");
+    }
+
+    if (liveWhiteContinuation) {
+      positives.push(
+        "Continuidade pós-branco viva: o contexto permanece disponível para decisão manual.",
+      );
+
+      validations.push("Continuidade pós-branco viva.");
+    }
+
+    if (doubleWhiteStrong) {
+      positives.push("DNA pós-branco/duplo reforça possível continuidade.");
+
+      validations.push("DNA branco duplo/pós-branco favorável.");
+    }
+
+    if (postWhiteHouseReading.oraclePositive) {
+      positives.push(postWhiteHouseReading.oraclePositive);
+      validations.push("Consciência de casas pós-branco favorável.");
+    }
+
+    if (
+      postWhiteHouseReading.oracleBlocker &&
+      postWhiteHouseAbsence >= 5 &&
+      !postWhiteHouseCycleAlive
+    ) {
+      blockers.push(
+        "Alerta informativo: " + postWhiteHouseReading.oracleBlocker,
+      );
+
+      validations.push("Ausência pós-branco medida em casas.");
+    }
+
+    if (deepPositive) {
+      positives.push(
+        "Histórico profundo reforça o alvo. Score ajustado: " +
+          String(Math.round(adjustedFinalScore)) +
+          "%.",
+      );
+
+      validations.push("Histórico profundo favorável.");
+    }
+
+    if (deepNegative && !deepPositive) {
+      blockers.push(
+        "Alerta informativo: histórico profundo está menos favorável.",
+      );
+    }
+
+    if (calculatorStrong) {
+      positives.push(
+        "Lista/Calculadora reforça o alvo com score " +
+          String(Math.round(listDecisionScore)) +
+          "%.",
+      );
+
+      validations.push("Lista/Calculadora favorável.");
+    }
+
+    if (calculatorWeak) {
+      blockers.push(
+        "Alerta informativo: Lista/Calculadora ainda sem reforço forte.",
+      );
+    }
+
+    if (hasActiveTarget) {
+      validations.push(
+        targetNow
+          ? "Alvo no minuto atual: " + targetTimeLabel + "."
+          : targetVeryClose
+            ? "Alvo próximo: " +
+              targetTimeLabel +
+              " em " +
+              String(targetDistance) +
+              " min."
+            : "Alvo no radar: " + targetTimeLabel + ".",
+      );
+    } else {
+      blockers.push(
+        "Alerta informativo: sem alvo operacional ativo no momento.",
+      );
+    }
+
+    if (targetRiskAlert) {
+      blockers.push(
+        "Alerta informativo: o veredito anterior marcou risco, mas não existe bloqueio automático.",
+      );
+    }
+
+    if (defensiveModeDetected) {
+      validations.push(
+        defensiveRedCount > 0
+          ? "Alerta de risco: " +
+              String(defensiveRedCount) +
+              " RED recentes. A decisão permanece manual."
+          : "Alerta de risco ativo, sem bloqueio automático.",
+      );
+    }
+
+    if (defensiveDetail) {
+      blockers.push("Contexto defensivo informativo: " + defensiveDetail);
+    }
+
+    if (recentRedCount >= 3) {
+      validations.push(
+        String(recentRedCount) +
+          " RED nos últimos 10 resultados. Informação exibida sem bloquear a oportunidade.",
+      );
+    }
+
+    if (greenRecovery) {
+      positives.push("Auditoria recente mostra recuperação com GREENs.");
+
+      validations.push("Recuperação recente detectada.");
+    }
+
+    if (auditGreen) {
+      positives.push("Auditoria do alvo confirmou branco recentemente.");
+
+      validations.push("Pós-confirmação ativo.");
+    }
+
+    if (auditRed) {
+      blockers.push(
+        "Alerta informativo: auditoria marcou RED. A decisão de continuar permanece manual.",
+      );
+    }
+
+    if (auditValidating) {
+      validations.push("Auditoria +2 em validação ativa.");
+    }
+
+    if (minuteFavorable) {
+      positives.push("Minuto atual/alvo tem leitura favorável ou região M5.");
+
+      validations.push("Minuto favorável/M5.");
+    } else {
+      blockers.push("Alerta informativo: minuto sem apoio estatístico claro.");
+    }
+
+    if (hourFavorable) {
+      positives.push("Hora atual tem leitura favorável no painel.");
+
+      validations.push("Hora favorável.");
+    }
+
+    if (surfBreakCandidate) {
+      positives.push(
+        "Quebra de padrão/surf com puxador real e score sustentado.",
+      );
+
+      validations.push("Quebra de surf detectada.");
+    }
+
+    if (dirtyBreak) {
+      blockers.push(
+        "Alerta informativo: possível quebra suja. O sistema não bloqueia; apenas exibe o risco.",
+      );
+    }
+
+    if (alternationPressure) {
+      blockers.push(
+        "Alerta informativo: alternância detectada nos resultados recentes.",
+      );
+
+      validations.push("Alternância mantida como informação operacional.");
+    }
+
+    if (postWhiteAlive) {
+      positives.push(
+        "Pós-branco vivo ativo: o contexto não zera imediatamente.",
+      );
+
+      validations.push("Pós-branco vivo.");
+    }
+
+    /**
+     * CLASSIFICAÇÃO SEM BLOQUEIO
+     *
+     * A classificação mostra apenas a força da oportunidade.
+     * Não existe mais SEGURAR, DEFESA ou PROTEÇÃO automática.
+     */
+    const premiumReady =
+      adjustedFinalScore >= 85 &&
+      adaptiveFinalScore >= 70 &&
+      (hasPuller3h ||
+        calculatorStrong ||
+        deepPositive ||
+        doubleWhiteStrong ||
+        whiteAbundanceMode ||
+        liveWhiteContinuation);
+
+    const strongReady =
+      adjustedFinalScore >= 75 &&
+      adaptiveFinalScore >= 60 &&
+      (hasPuller3h ||
+        surfBreakCandidate ||
+        calculatorStrong ||
+        postWhiteWithContext ||
+        liveWhiteContinuation);
+
+    const moderateReady =
+      adjustedFinalScore >= 60 ||
+      adaptiveFinalScore >= 55 ||
+      calculatorStrong ||
+      retentionPressure ||
+      postWhiteAlive;
+
+    const historicalInfluence =
+      oracleDeepAnalysis.historicalMatchCount >= 10 &&
+      oracleDeepAnalysis.futureWhiteChance >= 65
+        ? 6
+        : oracleDeepAnalysis.historicalMatchCount >= 5 &&
+            oracleDeepAnalysis.futureWhiteChance >= 55
+          ? 3
+          : 0;
+
+    const oracleDecisionResult = buildOracleDecision({
+      adjustedFinalScore,
+      adaptiveFinalScore,
+      brainConfidence,
+      hasPuller3h,
+      retentionPressure,
+      calculatorStrong,
+      deepPositive,
+      doubleWhiteStrong,
+      surfBreakCandidate,
+      postWhiteWithContext,
+      liveWhiteContinuation,
+      whiteAbundanceMode,
+      activeWhiteNeighborCount: oracleActiveWhiteNeighbors.length,
+      historicalInfluence,
+    });
+
+    let state = oracleDecisionResult.state;
+    let badge = oracleDecisionResult.badge;
+    let tone: "green" | "yellow" | "red" | "blue" | "neutral" | "purple" =
+      oracleDecisionResult.tone;
+
+    if (premiumOverrideByOracle) {
+      state = "OPORTUNIDADE PREMIUM DO BRANCO";
+      badge = "OPORTUNIDADE PREMIUM";
+      tone = "green";
+    }
+
+    const historicalDiagnosis =
+      historicalInfluence > 0
+        ? ` A memória histórica reforçou esta leitura com +${historicalInfluence} pontos, usando cenários antigos parecidos com o mercado atual.`
+        : " A memória histórica não adicionou bônus nesta leitura.";
+
+    const diagnosis =
+      state === "OPORTUNIDADE PREMIUM DO BRANCO"
+        ? "O mercado apresenta confluência premium entre alvo, cérebro, histórico, calculadora, puxadores ou ciclo vivo. Os alertas permanecem visíveis, mas a decisão final é manual." +
+          historicalDiagnosis
+        : state === "OPORTUNIDADE FORTE DO BRANCO"
+          ? "Existe força relevante entre score, cérebro, alvo e contexto atual. O sistema informa os riscos sem bloquear a oportunidade." +
+            historicalDiagnosis
+          : state === "OPORTUNIDADE MODERADA DO BRANCO"
+            ? "Existe contexto operacional parcial. O painel apresenta forças e alertas para que o operador decida se continua." +
+              historicalDiagnosis
+            : state === "OPORTUNIDADE FRACA DO BRANCO"
+              ? "Existe alguma pressão ou sinal parcial, mas a confluência ainda é limitada. A decisão permanece totalmente manual." +
+                historicalDiagnosis
+              : "O sistema não identificou oportunidade clara neste momento. Isso não representa bloqueio; apenas ausência de confluência suficiente." +
+                historicalDiagnosis;
+
+    const nextTrigger =
+      state === "OPORTUNIDADE PREMIUM DO BRANCO"
+        ? "Decisão manual: acompanhar Casa 0/G1/G2, puxadores, fluxo e confirmação do branco."
+        : state === "OPORTUNIDADE FORTE DO BRANCO"
+          ? "Decisão manual: observar confirmação do fluxo e continuidade do contexto."
+          : !hasPuller3h
+            ? "Possível reforço: aparecer puxador repetido nas últimas 3h."
+            : adjustedFinalScore < 85
+              ? "Possível reforço: Score Final subir para 85% ou mais."
+              : adaptiveFinalScore < 70
+                ? "Possível reforço: Cérebro Adaptativo subir acima de 70%."
+                : calculatorWeak
+                  ? "Possível reforço: Lista/Calculadora aumentar a confluência."
+                  : "Decisão manual: acompanhar o comportamento do mercado.";
+
+    if (historicalInfluence > 0) {
+      positives.push(
+        `Memória histórica adicionou +${historicalInfluence} pontos ao Oráculo com base em cenários parecidos.`,
+      );
+
+      validations.push(
+        `Influência histórica ativa: +${historicalInfluence} pontos.`,
+      );
+    }
+
+    const manualDecisionScore = clampStrength(
+      adjustedFinalScore * 0.36 +
+        adaptiveFinalScore * 0.24 +
+        brainConfidence * 0.14 +
+        (hasPuller3h ? 10 : 0) +
+        (retentionPressure ? 7 : 0) +
+        (calculatorStrong ? 7 : 0) +
+        (deepPositive ? 6 : 0) +
+        (doubleWhiteStrong ? 5 : 0) +
+        (surfBreakCandidate ? 6 : 0) +
+        (postWhiteWithContext ? 5 : 0) +
+        (liveWhiteContinuation ? 5 : 0) +
+        (whiteAbundanceMode ? 5 : 0) +
+        (oracleActiveWhiteNeighbors.length >= 3
+          ? 6
+          : oracleActiveWhiteNeighbors.length >= 1
+            ? 3
+            : 0) +
+        historicalInfluence,
+    );
+
+    return {
+      state,
+      badge,
+      tone,
+      score: manualDecisionScore,
+      historicalInfluence,
+      diagnosis,
+      positives: positives.slice(0, 6),
+
+      /**
+       * Mantemos o nome blockers para não quebrar o painel atual,
+       * porém agora todos são apenas alertas informativos.
+       */
+      blockers: blockers.slice(0, 6),
+
+      validations: validations.slice(0, 8),
+      nextTrigger,
+
+      manualDecision: true,
+      automaticBlocking: false,
+      automaticProtection: false,
+
+      pattern: {
+        retentionPressure,
+        marketOwingWhite,
+        surfPressure,
+        surfBreakCandidate,
+        postWhiteWithContext,
+        liveWhiteContinuation,
+        whiteAbundanceMode,
+        realRiskBreak,
+        dirtyBreak,
+        alternationPressure,
+        redPressure,
+        greenRecovery,
+        postWhiteAlive,
+        currentHour,
+        currentMinute,
+        currentQuadrant: currentQuadrantLabel,
+      },
+    };
+  }, [
+    adaptiveBrain,
+    averageGap,
+    b35alLiveSignal,
+    brainConfidence,
+    brainMarketMode,
+    brainScore,
+    cockpitAuditLastResults,
+    cockpitNextTarget,
+    cockpitPanelScore,
+    cockpitRedPressureGuard,
+    cockpitTargetAudit,
+    cockpitTargetVerdict,
+    confidencePullers3h,
+    currentAbsence,
+    currentHour,
+    currentMinute,
+    currentQuadrant,
+    deepAdjustedWhiteDecision,
+    deepBrainInfluence,
+    doubleWhiteHistoricalScore,
+    doubleWhiteOperationalScore,
+    postWhiteHouseReading,
+    hourTemperature,
+    listDecisionScore,
+    minuteTemperature,
+    relevantPullers,
+  ]);
+
+  const oracleB35Badge = String(oracleB35.badge);
+
+  const oracleAdjustedPremiumScore = useMemo(() => {
+    const baseScore = toNumber(cockpitNextTarget?.score, cockpitPanelScore);
+
+    let modifier = 0;
+
+    if (oracleB35Badge === "VALIDAÇÃO PREMIUM") {
+      modifier += 8;
+    }
+
+    if (oracleB35Badge === "VALIDAÇÃO FORTE") {
+      modifier += 5;
+    }
+
+    if (oracleB35Badge === "PREMIUM CONTROLADO") {
+      modifier += 3;
+    }
+
+    if (oracleB35Badge === "FORÇA BOA") {
+      modifier += 2;
+    }
+
+    if (oracleB35Badge === "AGUARDAR PUXADOR") {
+      modifier -= 8;
+    }
+
+    if (oracleB35Badge === "SEGURAR") {
+      modifier -= 18;
+    }
+
+    if (String(oracleB35.tone) === "green") {
+      modifier += 5;
+    }
+
+    if (oracleB35.score >= 85) {
+      modifier += 5;
+    } else if (oracleB35.score >= 75) {
+      modifier += 3;
+    } else if (oracleB35.score < 45) {
+      modifier -= 6;
+    }
+
+    return clampStrength(baseScore + modifier);
+  }, [cockpitNextTarget?.score, cockpitPanelScore, oracleB35]);
   if (loadingStatus && !status) {
     return (
       <div className="relative isolate min-h-screen overflow-hidden bg-[#030303] text-foreground p-8 flex flex-col gap-6">
@@ -6020,7 +8823,7 @@ export default function Home() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10"
       >
-        <WhiteConfettiOverlay burstKey={whiteConfettiBurst} />
+        {/* <WhiteConfettiOverlay burstKey={whiteConfettiBurst} /> */}
         <div
           className="absolute inset-0"
           style={{
@@ -6380,144 +9183,546 @@ export default function Home() {
         </header>
 
         <div className="mb-5">
-          <CockpitPremium
-            targetTime={cockpitNextTarget?.targetTime ?? "—"}
-            targetScore={cockpitNextTarget?.score ?? cockpitPanelScore}
-            targetStatus={
-              cockpitNextTarget
-                ? `${cockpitTargetAudit.label} • ${
-                    cockpitNextTarget.forceLabel ?? cockpitDecision.badge
-                  }`
-                : cockpitDecision.badge
-            }
-            distanceLabel={
-              cockpitNextTarget
-                ? cockpitNextTarget.distance <= 0
-                  ? "agora"
-                  : `${cockpitNextTarget.distance} min`
-                : "sem alvo"
-            }
-            reasons={[
-              cockpitTargetAudit.summary,
-              ...cockpitTargetConcepts,
-            ].slice(0, 8)}
-            targetVerdictLabel={cockpitTargetVerdict.label}
-            targetVerdictBadge={cockpitTargetVerdict.badge}
-            targetVerdictDetail={cockpitTargetVerdict.detail}
-            targetVerdictTone={cockpitTargetVerdict.tone as any}
-            targetAuditLabel={cockpitTargetAudit.label}
-            targetAuditWindow="Casa 0 / G1 / G2 / Casa 3 = RED"
-            targetAuditHouse={cockpitTargetAudit.house}
-            targetPullers={confidencePullers3h}
-            targetAbsenceCurrent={currentAbsence}
-            targetAbsenceAverage={Math.round(toNumber(stats?.averageGap, 0))}
-            targetAbsenceMax={toNumber(stats?.maxAbsence, 0)}
-            targetAbsenceLabel={
-              currentAbsence >= Math.round(toNumber(stats?.averageGap, 0) * 2)
-                ? "DEVENDO BRANCO"
-                : currentAbsence >=
-                    Math.round(toNumber(stats?.averageGap, 0) * 1.4)
-                  ? "Pressão de ausência"
-                  : "Ausência normal"
-            }
-            targetPostWhiteLabel={
-              cockpitTargetAudit.status === "green"
-                ? "Pós-branco vivo"
-                : "Pós-branco em observação"
-            }
-            targetPostWhiteDetail={
-              cockpitTargetAudit.status === "green"
-                ? "Branco confirmou. Manter contexto vivo por até 3 casas, somente se puxador 3h e confluência voltarem."
-                : "Se confirmar branco, o alvo não zera imediatamente. O contexto pode seguir vivo por até 3 casas com confirmação."
-            }
-            targetAuditResults={cockpitAuditLastResults}
-            targetSignalHouseResults={cockpitSignalHouseResults}
-            targetSignalActive={Boolean(activeGreenSignal?.active)}
-            targetDecisionEngine={{
-              label: "Decision Engine V6",
-              value:
-                cockpitRedPressureGuard.active &&
-                cockpitPanelScore < 85 &&
-                confidencePullers3h.length === 0
-                  ? Math.min(cockpitPanelScore, 49)
-                  : cockpitPanelScore,
-              status:
-                cockpitRedPressureGuard.active &&
-                cockpitPanelScore < 85 &&
-                confidencePullers3h.length === 0
-                  ? "BLOQUEADO DEFENSIVO"
-                  : cockpitRedPressureGuard.active &&
-                      cockpitPanelScore >= 85 &&
-                      confidencePullers3h.length > 0
-                    ? "PREMIUM CONTROLADO"
-                    : cockpitDecision.badge,
-              detail:
-                cockpitRedPressureGuard.active &&
-                cockpitPanelScore < 85 &&
-                confidencePullers3h.length === 0
-                  ? "Decision Engine V6 travou a validação. Muitos RED recentes; não autorizar G1 nem alvo colado sem score premium e puxador real 3h."
-                  : cockpitRedPressureGuard.active &&
-                      cockpitPanelScore >= 85 &&
-                      confidencePullers3h.length > 0
-                    ? "Modo defensivo ativo, mas o alvo tem score premium e puxador real 3h. Validar com controle máximo."
-                    : cockpitDecision.detail,
-              tone:
-                cockpitRedPressureGuard.active &&
-                cockpitPanelScore < 85 &&
-                confidencePullers3h.length === 0
-                  ? "red"
-                  : cockpitPanelScore >= 85
-                    ? "green"
-                    : cockpitPanelScore >= 75
-                      ? "yellow"
-                      : cockpitPanelScore >= 50
-                        ? "blue"
-                        : "red",
-            }}
-            targetAdaptiveEngine={{
-              label: "Cérebro Adaptativo",
-              value: adaptiveBrain.finalScore,
-              status: brainStatusLabel,
-              detail:
-                "Confiança " +
-                String(Math.round(adaptiveBrain.confidence)) +
-                "% • " +
-                String(brainMode) +
-                " • " +
-                String(brainMarketMode),
-              tone:
-                adaptiveBrain.finalScore >= 85
-                  ? "green"
-                  : adaptiveBrain.finalScore >= 75
-                    ? "yellow"
-                    : adaptiveBrain.finalScore >= 50
-                      ? "blue"
-                      : "red",
-            }}
-            confidence={adaptiveBrain.confidence}
-            brainScore={adaptiveBrain.finalScore}
-            panelScore={cockpitPanelScore}
-            confidencePullers={confidencePullers3h}
-            consensus={[
-              { label: "Painel", value: cockpitPanelScore },
-              { label: "Cérebro IA", value: adaptiveBrain.finalScore },
-              { label: "Confiança IA", value: adaptiveBrain.confidence },
-              { label: "Lista", value: listDecisionScore },
-              {
-                label: "Score Final",
-                value: deepAdjustedWhiteDecision.finalScore,
-              },
-              { label: "Branco Duplo", value: doubleWhiteOperationalScore },
-            ]}
-            alertBadge={criticalWindowAlert.badge}
-            alertTitle={criticalWindowAlert.title}
-            alertDetail={criticalWindowAlert.detail}
-            alertTarget={criticalWindowAlert.target}
-            alertAction={criticalWindowAlert.action}
-            alertProgress={criticalWindowAlert.progress}
-          />
+          <div className="relative overflow-hidden rounded-[2rem] border border-amber-300/15 bg-white/[0.022] p-5 shadow-[0_0_80px_rgba(251,191,36,0.08),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+            >
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(circle at 12% 0%, rgba(251,191,36,0.18), transparent 30%), radial-gradient(circle at 88% 12%, rgba(245,158,11,0.10), transparent 28%), radial-gradient(circle at 50% 100%, rgba(120,53,15,0.18), transparent 42%)",
+                }}
+              />
+
+              <div
+                className="absolute inset-0 opacity-[0.05]"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(rgba(251,191,36,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(251,191,36,0.16) 1px, transparent 1px)",
+                  backgroundSize: "42px 42px",
+                }}
+              />
+
+              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
+            </div>
+
+            <div className="relative z-10">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[10px] font-black uppercase tracking-[0.22em] text-amber-200">
+                      Oráculo B35
+                    </span>
+
+                    <span
+                      className={
+                        "rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] " +
+                        (String(oracleB35.tone) === "green"
+                          ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                          : String(oracleB35.tone) === "yellow"
+                            ? "border-yellow-400/30 bg-yellow-500/10 text-yellow-200"
+                            : String(oracleB35.tone) === "purple"
+                              ? "border-fuchsia-400/30 bg-fuchsia-500/10 text-fuchsia-200"
+                              : String(oracleB35.tone) === "neutral"
+                                ? "border-white/15 bg-white/[0.05] text-zinc-300"
+                                : "border-blue-400/30 bg-blue-500/10 text-blue-200")
+                      }
+                    >
+                      {oracleB35.badge}
+                    </span>
+                  </div>
+
+                  <h2 className="mt-3 text-2xl font-black uppercase tracking-tight text-white">
+                    {oracleB35.state}
+                  </h2>
+
+                  <p className="mt-2 max-w-4xl text-sm leading-relaxed text-zinc-400">
+                    {oracleB35.diagnosis}
+                  </p>
+                </div>
+
+                <div className="rounded-3xl border border-amber-300/10 bg-white/[0.025] p-4 text-right backdrop-blur-sm">
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-300/60">
+                    Força do Oráculo
+                  </p>
+
+                  <p className="mt-1 text-4xl font-black text-amber-200">
+                    {oracleB35.score}%
+                  </p>
+
+                  <div className="mt-3 h-1.5 w-40 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-amber-300"
+                      style={{ width: `${oracleB35.score}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 grid gap-3 xl:grid-cols-3">
+                <div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.035] p-4 backdrop-blur-sm">
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">
+                    Validações positivas
+                  </p>
+
+                  <div className="mt-3 flex flex-col gap-2">
+                    {oracleB35.positives.length > 0 ? (
+                      oracleB35.positives.map((item, index) => (
+                        <div
+                          key={`oracle-positive-${index}`}
+                          className="rounded-2xl border border-emerald-400/10 bg-white/[0.025] px-3 py-2 text-xs leading-relaxed text-zinc-300"
+                        >
+                          ✓ {item}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-zinc-500">
+                        Nenhuma validação positiva forte no momento.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-red-400/15 bg-red-500/[0.035] p-4 backdrop-blur-sm">
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-300">
+                    Bloqueios atuais
+                  </p>
+
+                  <div className="mt-3 flex flex-col gap-2">
+                    {oracleB35.blockers.length > 0 ? (
+                      oracleB35.blockers.map((item, index) => (
+                        <div
+                          key={`oracle-blocker-${index}`}
+                          className="rounded-2xl border border-red-400/10 bg-white/[0.025] px-3 py-2 text-xs leading-relaxed text-zinc-300"
+                        >
+                          × {item}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-zinc-500">
+                        Nenhum bloqueio crítico ativo.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-amber-400/15 bg-amber-500/[0.035] p-4 backdrop-blur-sm">
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-300">
+                    Próxima virada
+                  </p>
+
+                  <p className="mt-3 text-sm font-bold leading-relaxed text-zinc-200">
+                    {oracleB35.nextTrigger}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {oracleB35.validations.slice(0, 5).map((item, index) => (
+                      <span
+                        key={`oracle-validation-${index}`}
+                        className="rounded-full border border-amber-300/10 bg-white/[0.03] px-2.5 py-1 text-[10px] font-bold text-zinc-300"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
+        <div className="mb-5 rounded-[2rem] border border-cyan-400/20 bg-cyan-500/[0.035] p-5 shadow-[0_0_70px_rgba(34,211,238,0.08)]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.28em] text-cyan-300/80">
+                Consciência Profunda do Oráculo
+              </div>
+
+              <div className="mt-2 text-2xl font-black uppercase text-white">
+                {oracleDeepAnalysis.rotationDNA}
+              </div>
+
+              <div className="mt-1 text-xs font-bold uppercase text-cyan-200">
+                Mercado: {oracleDeepAnalysis.marketPhase}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-right">
+              <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-500">
+                Base consultada
+              </div>
+
+              <div className="mt-1 text-lg font-black text-white">
+                {oracleDeepAnalysis.deepTotal.toLocaleString("pt-BR")}
+              </div>
+
+              <div className="text-[9px] text-zinc-500">giros históricos</div>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4">
+            <div className="text-[9px] font-black uppercase tracking-[0.18em] text-zinc-500">
+              Leitura atual
+            </div>
+
+            <div className="mt-2 text-sm font-bold leading-relaxed text-zinc-200">
+              {oracleDeepAnalysis.summary}
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.025] p-3">
+            <div className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+              Por que o Oráculo pensa isso
+            </div>
+
+            <div className="mt-2 text-xs leading-relaxed text-zinc-300">
+              {oracleDeepAnalysis.decisionExplanation}
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-cyan-400/10 bg-cyan-500/[0.025] p-3">
+            <div className="text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300/80">
+              O que costuma acontecer depois
+            </div>
+
+            <div className="mt-2 text-xs leading-relaxed text-zinc-300">
+              {oracleDeepAnalysis.expectedBehavior}
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                Cenários parecidos
+              </div>
+
+              <div className="mt-3 rounded-xl border border-amber-400/15 bg-amber-500/[0.035] p-3">
+                <div className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-300">
+                  Influência histórica no Oráculo
+                </div>
+
+                <div className="mt-1 text-xl font-black text-white">
+                  +{oracleB35.historicalInfluence} pontos
+                </div>
+
+                <div className="mt-1 text-[10px] leading-relaxed text-zinc-400">
+                  Bônus aplicado ao score atual com base nos cenários históricos
+                  parecidos.
+                </div>
+              </div>
+
+              <div className="mt-1 text-xl font-black text-white">
+                {oracleDeepAnalysis.historicalMatchCount}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                Similaridade média
+              </div>
+
+              <div className="mt-1 text-xl font-black text-white">
+                {oracleDeepAnalysis.historicalSimilarity}%
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                Branco nas próximas 6
+              </div>
+
+              <div className="mt-1 text-xl font-black text-cyan-300">
+                {oracleDeepAnalysis.futureWhiteChance}%
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-emerald-400/15 bg-emerald-500/[0.04] p-4">
+            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">
+              Parecer do Oráculo
+            </div>
+
+            <div className="mt-3 text-sm leading-relaxed text-zinc-200">
+              O Oráculo confrontou a base histórica de{" "}
+              <strong>
+                {oracleDeepAnalysis.deepTotal.toLocaleString("pt-BR")}
+              </strong>{" "}
+              giros com o comportamento atual de{" "}
+              <strong>{oracleDeepAnalysis.liveTotal}</strong> giros.
+              {oracleDeepAnalysis.whiteAbundance && (
+                <>
+                  {" "}
+                  O branco está aparecendo acima da média histórica, indicando
+                  um mercado em abundância.
+                </>
+              )}
+              {oracleDeepAnalysis.whiteDebt && (
+                <>
+                  {" "}
+                  O branco está abaixo da média histórica, indicando acúmulo de
+                  pressão.
+                </>
+              )}
+              {!oracleDeepAnalysis.whiteAbundance &&
+                !oracleDeepAnalysis.whiteDebt && (
+                  <>
+                    {" "}
+                    O comportamento atual permanece próximo do histórico
+                    esperado.
+                  </>
+                )}{" "}
+              A fase atual da roleta foi classificada como{" "}
+              <strong>{oracleDeepAnalysis.rotationDNA}</strong>.
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] uppercase tracking-[0.16em] text-zinc-500">
+                Histórico 50k
+              </div>
+
+              <div className="mt-1 text-xl font-black text-white">
+                {oracleDeepAnalysis.deepWhitePercent.toFixed(2)}%
+              </div>
+
+              <div className="text-[9px] text-zinc-500">
+                {oracleDeepAnalysis.deepWhiteTotal.toLocaleString("pt-BR")}{" "}
+                brancos
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] uppercase tracking-[0.16em] text-zinc-500">
+                Ao vivo 300
+              </div>
+
+              <div className="mt-1 text-xl font-black text-white">
+                {oracleDeepAnalysis.liveWhitePercent.toFixed(2)}%
+              </div>
+
+              <div className="text-[9px] text-zinc-500">
+                {oracleDeepAnalysis.liveWhiteTotal} brancos
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] uppercase tracking-[0.16em] text-zinc-500">
+                Situação do branco
+              </div>
+
+              <div className="mt-1 text-sm font-black uppercase text-white">
+                {oracleDeepAnalysis.whiteAbundance
+                  ? "ABUNDÂNCIA"
+                  : oracleDeepAnalysis.whiteDebt
+                    ? "DEVENDO"
+                    : "DENTRO DA MÉDIA"}
+              </div>
+
+              <div className="mt-1 text-[9px] text-zinc-500">
+                comparação atual x histórico
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
+              <div className="text-[9px] uppercase tracking-[0.16em] text-zinc-500">
+                Fase da roleta
+              </div>
+
+              <div className="mt-1 text-sm font-black uppercase text-cyan-300">
+                {oracleDeepAnalysis.rotationDNA}
+              </div>
+
+              <div className="mt-1 text-[9px] text-zinc-500">
+                ausência atual: {currentAbsence}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <CockpitPremium
+          targetTime={cockpitNextTarget?.targetTime ?? "—"}
+          targetScore={cockpitTargetScore}
+          targetStatus={
+            oracleB35Badge === "SEGURAR"
+              ? "ORÁCULO EM PROTEÇÃO"
+              : oracleB35Badge === "VALIDAÇÃO PREMIUM"
+                ? "CONFLUÊNCIA PREMIUM DO BRANCO"
+                : oracleB35Badge === "AGUARDAR PUXADOR"
+                  ? "RETENÇÃO SEM PUXADOR"
+                  : cockpitNextTarget
+                    ? `${cockpitTargetAudit.label} • ${
+                        cockpitNextTarget.forceLabel ?? cockpitDecision.badge
+                      }`
+                    : cockpitDecision.badge
+          }
+          distanceLabel={
+            cockpitNextTarget
+              ? cockpitNextTarget.distance <= 0
+                ? "agora"
+                : `${cockpitNextTarget.distance} min`
+              : "sem alvo"
+          }
+          reasons={[
+            "Oráculo B35: " + oracleB35.state + " • " + oracleB35.nextTrigger,
+            "Score Premium ajustado pelo Oráculo: " +
+              String(oracleAdjustedPremiumScore) +
+              "%.",
+            cockpitTargetAudit.summary,
+            ...oracleB35.validations.slice(0, 3),
+            ...cockpitTargetConcepts,
+          ].slice(0, 8)}
+          targetVerdictLabel={
+            oracleB35Badge === "SEGURAR"
+              ? "ORÁCULO EM PROTEÇÃO"
+              : oracleB35Badge === "VALIDAÇÃO PREMIUM"
+                ? "CONFLUÊNCIA PREMIUM DO BRANCO"
+                : oracleB35Badge === "AGUARDAR PUXADOR"
+                  ? "RETENÇÃO SEM PUXADOR"
+                  : cockpitTargetVerdict.label
+          }
+          targetVerdictBadge={
+            oracleB35Badge === "SEGURAR"
+              ? "ORÁCULO SEGURANDO"
+              : oracleB35Badge === "VALIDAÇÃO PREMIUM"
+                ? "PREMIUM PELO ORÁCULO"
+                : oracleB35Badge === "AGUARDAR PUXADOR"
+                  ? "AGUARDAR PUXADOR"
+                  : oracleB35Badge === "PREMIUM CONTROLADO"
+                    ? "PREMIUM CONTROLADO"
+                    : cockpitTargetVerdict.badge
+          }
+          targetVerdictDetail={
+            "Oráculo B35: " +
+            oracleB35.diagnosis +
+            " Próxima virada: " +
+            oracleB35.nextTrigger
+          }
+          targetVerdictTone={
+            oracleB35Badge === "SEGURAR"
+              ? "red"
+              : oracleB35Badge === "VALIDAÇÃO PREMIUM"
+                ? "green"
+                : oracleB35Badge === "AGUARDAR PUXADOR"
+                  ? "blue"
+                  : oracleB35Badge === "PREMIUM CONTROLADO"
+                    ? "yellow"
+                    : (cockpitTargetVerdict.tone as any)
+          }
+          targetAuditLabel={cockpitTargetAudit.label}
+          targetAuditWindow="Casa 0 / G1 / G2 / Casa 3 = RED"
+          targetAuditHouse={cockpitTargetAudit.house}
+          targetPullers={confidencePullers3h}
+          targetAbsenceCurrent={currentAbsence}
+          targetAbsenceAverage={Math.round(toNumber(stats?.averageGap, 0))}
+          targetAbsenceMax={toNumber(stats?.maxAbsence, 0)}
+          targetAbsenceLabel={
+            currentAbsence >= Math.round(toNumber(stats?.averageGap, 0) * 2)
+              ? "DEVENDO BRANCO"
+              : currentAbsence >=
+                  Math.round(toNumber(stats?.averageGap, 0) * 1.4)
+                ? "Pressão de ausência"
+                : "Ausência normal"
+          }
+          targetPostWhiteLabel={
+            cockpitTargetAudit.status === "green"
+              ? "Pós-branco vivo"
+              : "Pós-branco em observação"
+          }
+          targetPostWhiteDetail={
+            cockpitTargetAudit.status === "green"
+              ? "Branco confirmou. Manter contexto vivo por até 3 casas, somente se puxador 3h e confluência voltarem."
+              : "Se confirmar branco, o alvo não zera imediatamente. O contexto pode seguir vivo por até 3 casas com confirmação."
+          }
+          targetAuditResults={cockpitAuditLastResults}
+          targetSignalHouseResults={cockpitSignalHouseResults}
+          targetSignalActive={Boolean(activeGreenSignal?.active)}
+          targetDecisionEngine={{
+            label: "Decision Engine V6",
+            value:
+              cockpitRedPressureGuard.active &&
+              cockpitPanelScore < 85 &&
+              confidencePullers3h.length === 0
+                ? Math.min(cockpitPanelScore, 49)
+                : cockpitPanelScore,
+            status:
+              cockpitRedPressureGuard.active &&
+              cockpitPanelScore < 85 &&
+              confidencePullers3h.length === 0
+                ? "DEFESA EM PROTEÇÃO"
+                : cockpitRedPressureGuard.active &&
+                    cockpitPanelScore >= 85 &&
+                    confidencePullers3h.length > 0
+                  ? "PREMIUM CONTROLADO"
+                  : cockpitDecision.badge,
+            detail:
+              cockpitRedPressureGuard.active &&
+              cockpitPanelScore < 85 &&
+              confidencePullers3h.length === 0
+                ? "Decision Engine V6 travou a validação. Muitos RED recentes; não autorizar G1 nem alvo colado sem score premium e puxador real 3h."
+                : cockpitRedPressureGuard.active &&
+                    cockpitPanelScore >= 85 &&
+                    confidencePullers3h.length > 0
+                  ? "Modo defensivo ativo, mas o alvo tem score premium e puxador real 3h. A defesa não bloqueia; apenas exige validação com controle máximo até G2."
+                  : cockpitDecision.detail,
+            tone:
+              cockpitRedPressureGuard.active &&
+              cockpitPanelScore < 85 &&
+              confidencePullers3h.length === 0
+                ? "red"
+                : cockpitPanelScore >= 85
+                  ? "green"
+                  : cockpitPanelScore >= 75
+                    ? "yellow"
+                    : cockpitPanelScore >= 50
+                      ? "blue"
+                      : "red",
+          }}
+          targetAdaptiveEngine={{
+            label: "Cérebro Adaptativo",
+            value: adaptiveBrain.finalScore,
+            status: brainStatusLabel,
+            detail:
+              "Confiança " +
+              String(Math.round(adaptiveBrain.confidence)) +
+              "% • " +
+              String(brainMode) +
+              " • " +
+              String(brainMarketMode),
+            tone:
+              adaptiveBrain.finalScore >= 85
+                ? "green"
+                : adaptiveBrain.finalScore >= 75
+                  ? "yellow"
+                  : adaptiveBrain.finalScore >= 50
+                    ? "blue"
+                    : "red",
+          }}
+          confidence={adaptiveBrain.confidence}
+          brainScore={adaptiveBrain.finalScore}
+          panelScore={cockpitPanelScore}
+          confidencePullers={confidencePullers3h}
+          consensus={[
+            { label: "Painel", value: cockpitPanelScore },
+            { label: "Cérebro IA", value: adaptiveBrain.finalScore },
+            { label: "Confiança IA", value: adaptiveBrain.confidence },
+            { label: "Lista", value: listDecisionScore },
+            {
+              label: "Score Final",
+              value: deepAdjustedWhiteDecision.finalScore,
+            },
+            { label: "Branco Duplo", value: doubleWhiteOperationalScore },
+          ]}
+          postWhiteCard={postWhiteCockpitCard}
+          alertBadge={criticalWindowAlert.badge}
+          alertTitle={criticalWindowAlert.title}
+          alertDetail={criticalWindowAlert.detail}
+          alertTarget={criticalWindowAlert.target}
+          alertAction={criticalWindowAlert.action}
+          alertProgress={criticalWindowAlert.progress}
+        />
         <div className="mb-5">
           <MarketDNA
             flow={cockpitPanelScore}
@@ -6606,11 +9811,14 @@ export default function Home() {
               const whiteCount = Number(s.whiteCount ?? 0);
 
               const now = new Date();
+              const currentHourLisbon = Number(formatHourKey(now).replace("h", ""));
+              const currentMinuteLisbon = Number(formatMinuteKey(now));
+
               const currentHour = byHour.find(
-                (x: any) => Number(x.bucket) === now.getHours(),
+                (x: any) => Number(x.bucket) === currentHourLisbon,
               );
               const currentMinute = byMinute.find(
-                (x: any) => Number(x.bucket) === now.getMinutes(),
+                (x: any) => Number(x.bucket) === currentMinuteLisbon,
               );
 
               const hotHour = [...byHour].sort(
@@ -7083,7 +10291,7 @@ export default function Home() {
                   </span>
 
                   <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                    Green • G1 • Red • Pendente
+                    Green • G1 • Red ee� Pendente
                   </span>
                 </div>
 
@@ -7597,8 +10805,8 @@ export default function Home() {
                 )}
 
                 <div className="mt-5 rounded-3xl border border-blue-500/30 bg-blue-500/10 p-4 shadow-[0_0_35px_rgba(59,130,246,0.12)]">
-                  <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-                    <div>
+                  <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
+                    <div className="xl:max-w-[430px]">
                       <div className="text-[10px] font-mono uppercase tracking-[0.28em] text-blue-300">
                         Cérebro Adaptativo
                       </div>
@@ -7623,7 +10831,7 @@ export default function Home() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 w-full xl:max-w-[760px]">
                       <PremiumMiniCard
                         label="Cérebro"
                         value={String(brainScore) + "/100"}
@@ -8594,7 +11802,7 @@ export default function Home() {
             <SectionTitle
               icon={Brain}
               title="Consciência Horária do Branco"
-              subtitle="Lista completa de quantos brancos saíram por horário, minutos de saída e espaçamento."
+              subtitle="Lista completa de quantos brancos saíram por horário, minutos de sa �da e espaçamento."
             />
           </CardHeader>
 
@@ -9281,7 +12489,7 @@ export default function Home() {
               <Card className="border-yellow-500/20 bg-gradient-to-br from-[#0d0d0f] via-[#080808] to-[#030303] shadow-[0_0_35px_rgba(234,179,8,0.08)] rounded-3xl">
                 <CardHeader className="pb-3 pt-4 px-4 border-b border-yellow-500/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-widest text-yellow-300 font-mono flex items-center justify-between">
-                    <span>Histórico Ao Vivo - Ultimos 300 Giros</span>
+                    <span>Histórico Ao Vivo - Ultimos 500 Giros</span>
                     <span className="text-[10px] text-zinc-400">
                       numero • hora:minuto:segundo • minuto
                     </span>
@@ -9291,7 +12499,12 @@ export default function Home() {
                 <CardContent className="p-4">
                   <div className="flex flex-wrap gap-x-[4px] gap-y-2 md:gap-x-1.5 md:gap-y-2 h-[285px] overflow-y-auto content-start items-start pr-2 custom-scrollbar">
                     {liveSpins.map((spin, i) => {
-                      const minute = getMinuteFromIso(spin.createdAt);
+                      const liveSpinTime =
+                        (spin as any).receivedAt ??
+                        (spin as any).received_at ??
+                        spin.createdAt;
+
+                      const minute = getMinuteFromIso(liveSpinTime);
 
                       return (
                         <div
@@ -9303,7 +12516,7 @@ export default function Home() {
                             " - " +
                             getColorName(spin.color) +
                             " - " +
-                            fmtDateTime(spin.createdAt) +
+                            fmtDateTime(liveSpinTime) +
                             " - minuto " +
                             String(minute ?? "-")
                           }

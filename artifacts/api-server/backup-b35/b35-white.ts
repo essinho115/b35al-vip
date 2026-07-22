@@ -1,8 +1,12 @@
 import { Router, type IRouter } from "express";
-
+const DOUBLEFAMBLE_STREAM_URL =
+  "https://doublefamble.sortehub.online/api/stream";
 const router: IRouter = Router();
 
-const DOUBLEFAMBLE_STREAM_URL = "https://doublefamble.sortehub.online/api/stream";
+const GAMELOGIC_URL = "https://gamelogic.double-vip.prod.o-br1.banana.games";
+
+const REALTIME_URL =
+  "https://realtime.double-vip.prod.o-br1.banana.games/socket.io/";
 const CONNECT_TIMEOUT_MS = 8000;
 const STREAM_READ_TIMEOUT_MS = 20000;
 const PREVIEW_LENGTH = 1000;

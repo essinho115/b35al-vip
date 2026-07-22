@@ -1,6 +1,7 @@
 import React from "react";
 
 type TargetTone = "green" | "yellow" | "red" | "blue" | "neutral" | "purple";
+
 type SignalHouseTone = "waiting" | "active" | "green" | "red" | "neutral";
 
 export interface SignalHouseResult {
@@ -34,7 +35,28 @@ export interface NextTargetProps {
   auditWindow?: string;
   auditHouse?: number;
 
+  /*
+   * Puxadores ligados especificamente ao alvo atual.
+   */
   pullers?: string[];
+
+  /*
+   * Puxadores fortes existentes no radar geral das últimas 3h.
+   * Eles não confirmam o alvo automaticamente.
+   */
+  marketPullers?: string[];
+
+  /*
+   * Só deve ser true quando existe puxador realmente conectado
+   * ao alvo atual.
+   */
+  specificPullerConfirmed?: boolean;
+
+  /*
+   * Permite informar a qualidade operacional atual:
+   * BAIXA, MÉDIA, ALTA etc.
+   */
+  marketQualityLabel?: string;
 
   absenceCurrent?: number;
   absenceAverage?: number;
@@ -69,6 +91,9 @@ export function NextTarget({
   auditHouse = -1,
 
   pullers = [],
+  marketPullers = [],
+  specificPullerConfirmed = false,
+  marketQualityLabel = "",
 
   absenceCurrent,
   absenceAverage,
@@ -77,6 +102,7 @@ export function NextTarget({
 
   postWhiteLabel = "Pós-branco em observação",
   postWhiteDetail = "Se confirmar branco, manter contexto vivo por até 3 casas somente com nova confluência.",
+
   auditResults = [],
   signalHouseResults = [],
   signalActive = false,
@@ -86,22 +112,176 @@ export function NextTarget({
 }: NextTargetProps) {
   const safeScore = Math.max(0, Math.min(100, Math.round(score)));
 
-  const normalizedStatus = String(status ?? "").toUpperCase();
+  const normalizeText = (value: unknown) =>
+    String(value ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toUpperCase();
 
-  const autoTone: TargetTone =
-    normalizedStatus.includes("GREEN") ||
-    normalizedStatus.includes("CONFIRM") ||
-    safeScore >= 85
+  const normalizedStatus = normalizeText(status);
+  const normalizedVerdict = normalizeText(verdictLabel);
+  const normalizedBadge = normalizeText(verdictBadge);
+  const normalizedQuality = normalizeText(marketQualityLabel);
+
+  const visibleReasons = reasons.filter(Boolean).slice(0, 8);
+
+  /*
+   * pullers:
+   * Puxadores realmente ligados ao alvo.
+   *
+   * marketPullers:
+   * Puxadores presentes no mercado, mas ainda não necessariamente
+   * conectados ao alvo atual.
+   */
+  const visiblePullers = pullers.filter(Boolean).slice(0, 4);
+  const visibleMarketPullers = marketPullers.filter(Boolean).slice(0, 4);
+
+  const targetEngines = [decisionEngine, adaptiveEngine].filter(
+    Boolean,
+  ) as TargetEngineSnapshot[];
+
+  const decisionEngineValue =
+    typeof decisionEngine?.value === "number"
+      ? Math.max(0, Math.min(100, Math.round(decisionEngine.value)))
+      : null;
+
+  const adaptiveEngineValue =
+    typeof adaptiveEngine?.value === "number"
+      ? Math.max(0, Math.min(100, Math.round(adaptiveEngine.value)))
+      : null;
+
+  const visibleAuditResults = auditResults
+    .filter(Boolean)
+    .map((result) => String(result).trim())
+    .filter((result) => {
+      const text = normalizeText(result);
+
+      return text.includes("GREEN") || text.includes("RED");
+    })
+    .slice(0, 10);
+
+  const recentAuditHealth = visibleAuditResults.reduce(
+    (acc, result) => {
+      const text = normalizeText(result);
+
+      if (text.includes("RED")) {
+        acc.red += 1;
+      } else if (text.includes("GREEN")) {
+        acc.green += 1;
+      }
+
+      return acc;
+    },
+    {
+      green: 0,
+      red: 0,
+    },
+  );
+
+  const hasLowQuality =
+    normalizedQuality.includes("BAIXA") ||
+    normalizedQuality.includes("LOW") ||
+    normalizedQuality.includes("RUIM");
+
+  const hasDefensiveContext =
+    normalizedStatus.includes("DEFENS") ||
+    normalizedVerdict.includes("DEFENS") ||
+    normalizedBadge.includes("DEFENS") ||
+    normalizeText(decisionEngine?.status).includes("DEFENS") ||
+    normalizeText(adaptiveEngine?.status).includes("DEFENS");
+
+  const explicitEntryConfirmation =
+    normalizedStatus.includes("ENTRADA LIBERADA") ||
+    normalizedStatus.includes("ENTRADA FORTE") ||
+    normalizedStatus.includes("ALVO PREMIUM CONFIRMADO") ||
+    normalizedStatus.includes("CONFIRMADO") ||
+    normalizedVerdict.includes("ENTRADA LIBERADA") ||
+    normalizedVerdict.includes("ALVO PREMIUM CONFIRMADO") ||
+    normalizedBadge.includes("ENTRADA FORTE") ||
+    normalizedBadge.includes("CONFIRMADO");
+
+  /*
+   * REGRA REAL DE ALVO PREMIUM
+   *
+   * Score alto sozinho não torna o alvo premium.
+   * Exige:
+   * - score operacional alto;
+   * - confirmação explícita;
+   * - puxador específico no alvo;
+   * - Decision Engine alinhado;
+   * - Cérebro alinhado;
+   * - qualidade não baixa;
+   * - auditoria sem excesso extremo de RED.
+   */
+  const targetIsPremium =
+    safeScore >= 88 &&
+    explicitEntryConfirmation &&
+    specificPullerConfirmed &&
+    visiblePullers.length > 0 &&
+    (decisionEngineValue === null || decisionEngineValue >= 75) &&
+    (adaptiveEngineValue === null || adaptiveEngineValue >= 78) &&
+    !hasLowQuality &&
+    !hasDefensiveContext &&
+    recentAuditHealth.red <= 5;
+
+  /*
+   * Oportunidade forte reconhece a força sem liberar premium.
+   */
+  const targetIsStrongOpportunity = !targetIsPremium && safeScore >= 80;
+
+  const targetIsWatchStrong =
+    !targetIsPremium && !targetIsStrongOpportunity && safeScore >= 68;
+
+  const targetHeading = targetIsPremium
+    ? "Próximo Alvo Premium"
+    : targetIsStrongOpportunity
+      ? "Próxima Oportunidade Forte"
+      : targetIsWatchStrong
+        ? "Próximo Alvo em Observação Forte"
+        : "Próximo Alvo em Observação";
+
+  const scoreHeading = targetIsPremium ? "Score Premium" : "Score Operacional";
+
+  const operationalStatusLabel = targetIsPremium
+    ? "ALVO PREMIUM CONFIRMADO"
+    : targetIsStrongOpportunity
+      ? "FORÇA ALTA • CONFIRMAÇÃO PENDENTE"
+      : targetIsWatchStrong
+        ? "OBSERVAR FORTE"
+        : safeScore >= 55
+          ? "OBSERVAR"
+          : "AGUARDAR";
+
+  const operationalStatusDetail = targetIsPremium
+    ? "Score, puxador específico, cérebro, Decision Engine, qualidade e auditoria sustentam a liberação premium."
+    : targetIsStrongOpportunity
+      ? "Existe força relevante no alvo, mas ainda falta confirmação operacional completa. O sistema preserva a oportunidade sem liberar entrada prematura."
+      : targetIsWatchStrong
+        ? "O alvo possui sinais relevantes, porém ainda existem riscos ou módulos sem alinhamento completo."
+        : "O alvo permanece no radar, mas precisa de melhora no fluxo, puxador específico ou maior alinhamento entre os módulos.";
+
+  /*
+   * A cor não fica mais verde somente porque o score passou de 85.
+   * Verde é reservado para confirmação operacional real.
+   */
+  const autoTone: TargetTone = targetIsPremium
+    ? "green"
+    : normalizedStatus.includes("RED") ||
+        normalizedStatus.includes("ENCERR") ||
+        normalizedVerdict.includes("RED") ||
+        safeScore < 50
+      ? "red"
+      : targetIsStrongOpportunity || targetIsWatchStrong || hasDefensiveContext
+        ? "yellow"
+        : safeScore >= 55
+          ? "blue"
+          : "neutral";
+
+  const tone =
+    targetIsPremium && verdictTone !== "red"
       ? "green"
-      : normalizedStatus.includes("RED") ||
-          normalizedStatus.includes("ENCERR") ||
-          safeScore < 50
-        ? "red"
-        : safeScore >= 75
-          ? "yellow"
-          : "blue";
-
-  const tone = verdictTone ?? autoTone;
+      : (verdictTone ?? autoTone);
 
   const toneClasses: Record<
     TargetTone,
@@ -123,6 +303,7 @@ export function NextTarget({
       badge: "border-emerald-400/35 bg-emerald-500/10 text-emerald-200",
       bar: "bg-emerald-400",
     },
+
     yellow: {
       border: "border-yellow-400/35",
       glow: "shadow-[0_0_65px_rgba(234,179,8,0.18)]",
@@ -132,6 +313,7 @@ export function NextTarget({
       badge: "border-yellow-400/35 bg-yellow-500/10 text-yellow-200",
       bar: "bg-yellow-400",
     },
+
     red: {
       border: "border-red-400/35",
       glow: "shadow-[0_0_65px_rgba(248,113,113,0.16)]",
@@ -141,6 +323,7 @@ export function NextTarget({
       badge: "border-red-400/35 bg-red-500/10 text-red-200",
       bar: "bg-red-400",
     },
+
     blue: {
       border: "border-blue-400/30",
       glow: "shadow-[0_0_60px_rgba(59,130,246,0.14)]",
@@ -150,6 +333,7 @@ export function NextTarget({
       badge: "border-blue-400/30 bg-blue-500/10 text-blue-200",
       bar: "bg-blue-400",
     },
+
     neutral: {
       border: "border-white/10",
       glow: "shadow-[0_0_45px_rgba(255,255,255,0.04)]",
@@ -159,6 +343,7 @@ export function NextTarget({
       badge: "border-white/10 bg-white/[0.05] text-zinc-300",
       bar: "bg-zinc-400",
     },
+
     purple: {
       border: "border-fuchsia-400/30",
       glow: "shadow-[0_0_65px_rgba(217,70,239,0.16)]",
@@ -171,23 +356,6 @@ export function NextTarget({
   };
 
   const activeTone = toneClasses[tone];
-
-  const visibleReasons = reasons.filter(Boolean).slice(0, 6);
-  const visiblePullers = pullers.filter(Boolean).slice(0, 4);
-
-  const targetEngines = [decisionEngine, adaptiveEngine].filter(
-    Boolean,
-  ) as TargetEngineSnapshot[];
-
-  const visibleAuditResults = auditResults
-    .filter(Boolean)
-    .map((result) => String(result).trim())
-    .filter((result) => {
-      const text = result.toUpperCase();
-
-      return text.includes("GREEN") || text.includes("RED");
-    })
-    .slice(0, 10);
 
   const visibleSignalHouseResults =
     signalHouseResults.length > 0
@@ -239,10 +407,26 @@ export function NextTarget({
     typeof absenceMax === "number";
 
   const houseSteps = [
-    { label: "0", detail: "Seco", active: auditHouse === 0 },
-    { label: "G1", detail: "Casa 1", active: auditHouse === 1 },
-    { label: "G2", detail: "Casa 2", active: auditHouse === 2 },
-    { label: "RED", detail: "Casa 3", active: auditHouse >= 3 },
+    {
+      label: "0",
+      detail: "Seco",
+      active: auditHouse === 0,
+    },
+    {
+      label: "G1",
+      detail: "Casa 1",
+      active: auditHouse === 1,
+    },
+    {
+      label: "G2",
+      detail: "Casa 2",
+      active: auditHouse === 2,
+    },
+    {
+      label: "RED",
+      detail: "Casa 3",
+      active: auditHouse >= 3,
+    },
   ];
 
   const glassCard =
@@ -296,11 +480,15 @@ export function NextTarget({
         />
 
         <div className="absolute left-1/2 top-[-90px] h-[300px] w-[620px] -translate-x-1/2 rounded-full bg-amber-400/12 blur-3xl" />
+
         <div className="absolute bottom-[-120px] left-1/2 h-[260px] w-[640px] -translate-x-1/2 rounded-full bg-amber-700/12 blur-3xl" />
+
         <div className="absolute right-[-120px] top-10 h-[280px] w-[280px] rounded-full bg-orange-700/10 blur-3xl" />
+
         <div className="absolute left-[-120px] top-24 h-[260px] w-[260px] rounded-full bg-yellow-600/08 blur-3xl" />
 
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
+
         <div className="absolute inset-x-8 top-20 h-px bg-gradient-to-r from-transparent via-yellow-500/20 to-transparent" />
 
         <div
@@ -313,13 +501,14 @@ export function NextTarget({
       </div>
 
       <div className={"absolute inset-0 opacity-80 " + activeTone.radial} />
+
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
 
       <div className="relative z-10 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="text-[10px] uppercase tracking-[0.35em] text-amber-300/75">
-              Próximo Alvo Premium
+              {targetHeading}
             </div>
 
             <div className="mt-2 flex flex-wrap items-end gap-3">
@@ -340,12 +529,18 @@ export function NextTarget({
 
           <div className="text-right">
             <div className="text-[10px] uppercase tracking-[0.25em] text-amber-300/70">
-              Score Final
+              {scoreHeading}
             </div>
 
             <div className={"mt-1 text-4xl font-black " + activeTone.text}>
               {safeScore}%
             </div>
+
+            {!targetIsPremium ? (
+              <div className="mt-1 max-w-[170px] text-[8px] font-black uppercase leading-snug tracking-[0.12em] text-zinc-500">
+                Força reconhecida sem liberação premium automática
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -357,12 +552,15 @@ export function NextTarget({
               </p>
 
               <p className={"mt-2 text-2xl font-black " + activeTone.text}>
-                {verdictLabel ?? status}
+                {targetIsPremium
+                  ? (verdictLabel ?? operationalStatusLabel)
+                  : operationalStatusLabel}
               </p>
 
               <p className="mt-2 max-w-2xl text-xs leading-relaxed text-zinc-400">
-                {verdictDetail ??
-                  "Leitura central do alvo com base em score, auditoria, puxadores, ausência e confluências."}
+                {targetIsPremium
+                  ? (verdictDetail ?? operationalStatusDetail)
+                  : operationalStatusDetail}
               </p>
             </div>
 
@@ -372,7 +570,15 @@ export function NextTarget({
                 activeTone.badge
               }
             >
-              {verdictBadge ?? status}
+              {targetIsPremium
+                ? (verdictBadge ?? "PREMIUM")
+                : targetIsStrongOpportunity
+                  ? "CONFIRMAÇÃO PENDENTE"
+                  : targetIsWatchStrong
+                    ? "OBSERVAR FORTE"
+                    : safeScore >= 55
+                      ? "OBSERVAR"
+                      : "AGUARDAR"}
             </div>
           </div>
 
@@ -382,6 +588,36 @@ export function NextTarget({
               style={{ width: `${safeScore}%` }}
             />
           </div>
+
+          {!targetIsPremium ? (
+            <div className="mt-4 grid gap-2 md:grid-cols-2">
+              <div className={miniGlassCard + " p-3"}>
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                  Força estatística
+                </p>
+
+                <p className="mt-1 text-xs font-black text-white">
+                  {safeScore >= 80
+                    ? "ALTA"
+                    : safeScore >= 68
+                      ? "RELEVANTE"
+                      : safeScore >= 55
+                        ? "MODERADA"
+                        : "BAIXA"}
+                </p>
+              </div>
+
+              <div className={miniGlassCard + " p-3"}>
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                  Liberação operacional
+                </p>
+
+                <p className="mt-1 text-xs font-black text-yellow-300">
+                  PENDENTE
+                </p>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {targetEngines.length > 0 ? (
@@ -472,20 +708,38 @@ export function NextTarget({
                   }
                 >
                   <div className="text-xs font-black">{step.label}</div>
+
                   <div className="mt-0.5 text-[9px]">{step.detail}</div>
                 </div>
               ))}
             </div>
 
             <div className={"mt-3 p-2.5 " + miniGlassCard}>
-              <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-300/60">
-                10 últimos
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-amber-300/60">
+                  10 últimos
+                </p>
+
+                {visibleAuditResults.length > 0 ? (
+                  <p
+                    className={
+                      "text-[8px] font-black uppercase " +
+                      (recentAuditHealth.red >= 8
+                        ? "text-red-300"
+                        : recentAuditHealth.red >= 6
+                          ? "text-yellow-300"
+                          : "text-zinc-500")
+                    }
+                  >
+                    {recentAuditHealth.green}G • {recentAuditHealth.red}R
+                  </p>
+                ) : null}
+              </div>
 
               {visibleAuditResults.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-1">
                   {visibleAuditResults.map((result, index) => {
-                    const text = String(result).toUpperCase();
+                    const text = normalizeText(result);
                     const isGreen = text.includes("GREEN");
                     const isRed = text.includes("RED");
 
@@ -511,6 +765,13 @@ export function NextTarget({
                   Aguardando.
                 </p>
               )}
+
+              {recentAuditHealth.red >= 8 ? (
+                <p className="mt-2 text-[9px] leading-relaxed text-red-300">
+                  Auditoria recente defensiva. O alvo precisa de score, puxador
+                  específico e confluência real.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -571,25 +832,99 @@ export function NextTarget({
 
           <div className={glassCard}>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-300/65">
-              Puxadores 3h
+              Confirmação por puxador
             </p>
 
-            {visiblePullers.length > 0 ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {visiblePullers.map((puller, index) => (
-                  <span
-                    key={`${puller}-${index}`}
-                    className="rounded-full border border-blue-400/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-100"
-                  >
-                    {puller}
-                  </span>
-                ))}
-              </div>
+            {specificPullerConfirmed && visiblePullers.length > 0 ? (
+              <>
+                <p className="mt-2 text-xs font-black uppercase text-emerald-300">
+                  Puxador específico confirmado no alvo
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {visiblePullers.map((puller, index) => (
+                    <span
+                      key={`${puller}-${index}`}
+                      className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-100"
+                    >
+                      {puller}
+                    </span>
+                  ))}
+                </div>
+              </>
             ) : (
-              <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-                Sem puxador relevante das últimas 3h no alvo atual.
-              </p>
+              <>
+                <p className="mt-2 text-xs font-black uppercase text-yellow-300">
+                  Alvo ainda sem puxador específico
+                </p>
+
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+                  Puxadores fortes no mercado não confirmam automaticamente este
+                  alvo.
+                </p>
+
+                {visibleMarketPullers.length > 0 ? (
+                  <>
+                    <p className="mt-3 text-[9px] font-black uppercase tracking-[0.16em] text-blue-300">
+                      Radar geral das últimas 3h
+                    </p>
+
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {visibleMarketPullers.map((puller, index) => (
+                        <span
+                          key={`${puller}-${index}`}
+                          className="rounded-full border border-blue-400/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-100"
+                        >
+                          {puller}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : visiblePullers.length > 0 ? (
+                  <>
+                    <p className="mt-3 text-[9px] font-black uppercase tracking-[0.16em] text-blue-300">
+                      Puxadores no radar
+                    </p>
+
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {visiblePullers.map((puller, index) => (
+                        <span
+                          key={`${puller}-${index}`}
+                          className="rounded-full border border-blue-400/20 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-100"
+                        >
+                          {puller}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+                    Sem puxador relevante ligado ao alvo atual.
+                  </p>
+                )}
+              </>
             )}
+
+            {marketQualityLabel ? (
+              <div className={"mt-4 p-3 " + miniGlassCard}>
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-zinc-500">
+                  Qualidade operacional
+                </p>
+
+                <p
+                  className={
+                    "mt-1 text-xs font-black uppercase " +
+                    (hasLowQuality
+                      ? "text-red-300"
+                      : normalizedQuality.includes("ALTA")
+                        ? "text-emerald-300"
+                        : "text-yellow-300")
+                  }
+                >
+                  {marketQualityLabel}
+                </p>
+              </div>
+            ) : null}
 
             <div className="mt-4 rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/10 p-3 backdrop-blur-sm">
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-fuchsia-300">
@@ -608,15 +943,28 @@ export function NextTarget({
         </div>
 
         {visibleReasons.length > 0 ? (
-          <div className="grid gap-2 md:grid-cols-2">
-            {visibleReasons.map((reason, index) => (
-              <div
-                key={`${reason}-${index}`}
-                className="rounded-2xl border border-amber-300/10 bg-white/[0.018] px-3 py-2 text-xs leading-relaxed text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)] backdrop-blur-sm"
-              >
-                ✔ {reason}
-              </div>
-            ))}
+          <div>
+            <p className="mb-2 text-[9px] font-black uppercase tracking-[0.2em] text-amber-300/60">
+              Motivos, riscos e alertas do alvo
+            </p>
+
+            <div className="grid gap-2 md:grid-cols-2">
+              {visibleReasons.map((reason, index) => (
+                <div
+                  key={`${reason}-${index}`}
+                  className="rounded-2xl border border-amber-300/10 bg-white/[0.018] px-3 py-2 text-xs leading-relaxed text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)] backdrop-blur-sm"
+                >
+                  {normalizeText(reason).includes("RISCO") ||
+                  normalizeText(reason).includes("RED") ||
+                  normalizeText(reason).includes("BAIXA") ||
+                  normalizeText(reason).includes("DEFENS") ||
+                  normalizeText(reason).includes("ALERTA")
+                    ? "⚠"
+                    : "✔"}{" "}
+                  {reason}
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
       </div>

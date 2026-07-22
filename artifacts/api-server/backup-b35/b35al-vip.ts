@@ -744,7 +744,11 @@ async function getHistorySnapshot(
   const rowsDesc = await db
     .select()
     .from(spinsTable)
-    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
+    .orderBy(
+      sql`${spinsTable.receivedAt} desc nulls last`,
+      desc(spinsTable.createdAt),
+      desc(spinsTable.id),
+    )
     .limit(safeLimit);
 
   const oldestRows = await db
@@ -1980,7 +1984,11 @@ router.get("/export", async (_req, res): Promise<void> => {
   const spins = await db
     .select()
     .from(spinsTable)
-    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id));
+    .orderBy(
+      sql`${spinsTable.receivedAt} desc nulls last`,
+      desc(spinsTable.createdAt),
+      desc(spinsTable.id),
+    );
 
   res.json(
     ExportVipSpinsResponse.parse({
@@ -2005,7 +2013,11 @@ router.get("/spins", async (req, res): Promise<void> => {
   const spins = await db
     .select()
     .from(spinsTable)
-    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
+    .orderBy(
+      sql`${spinsTable.receivedAt} desc nulls last`,
+      desc(spinsTable.createdAt),
+      desc(spinsTable.id),
+    )
     .limit(limit);
 
   res.setHeader("Cache-Control", "no-store");
@@ -2032,7 +2044,11 @@ router.get("/whites", async (req, res): Promise<void> => {
     .select()
     .from(spinsTable)
     .where(eq(spinsTable.color, "white"))
-    .orderBy(desc(spinsTable.createdAt), desc(spinsTable.id))
+    .orderBy(
+      sql`${spinsTable.receivedAt} desc nulls last`,
+      desc(spinsTable.createdAt),
+      desc(spinsTable.id),
+    )
     .limit(limit);
 
   res.setHeader("Cache-Control", "no-store");

@@ -14,6 +14,7 @@ export interface CockpitPremiumProps {
   targetStatus?: string;
   distanceLabel?: string;
   reasons?: string[];
+
   targetVerdictLabel?: string;
   targetVerdictBadge?: string;
   targetVerdictDetail?: string;
@@ -24,26 +25,35 @@ export interface CockpitPremiumProps {
     | "blue"
     | "neutral"
     | "purple";
+
   targetAuditLabel?: string;
   targetAuditWindow?: string;
   targetAuditHouse?: number;
   targetPullers?: string[];
+
   targetAbsenceCurrent?: number;
   targetAbsenceAverage?: number;
   targetAbsenceMax?: number;
   targetAbsenceLabel?: string;
+
   targetPostWhiteLabel?: string;
   targetPostWhiteDetail?: string;
+
   targetAuditResults?: string[];
   targetSignalHouseResults?: SignalHouseResult[];
   targetSignalActive?: boolean;
+
   targetDecisionEngine?: TargetEngineSnapshot;
   targetAdaptiveEngine?: TargetEngineSnapshot;
+
   confidence?: number;
   brainScore?: number;
   panelScore?: number;
   confidencePullers?: string[];
   consensus?: ConsensusSegment[];
+
+  postWhiteCard?: React.ReactNode;
+
   alertBadge?: string;
   alertTitle?: string;
   alertDetail?: string;
@@ -58,30 +68,40 @@ export function CockpitPremium({
   targetStatus = "AGUARDANDO",
   distanceLabel = "sem alvo",
   reasons = [],
+
   targetVerdictLabel,
   targetVerdictBadge,
   targetVerdictDetail,
   targetVerdictTone,
+
   targetAuditLabel,
   targetAuditWindow,
   targetAuditHouse,
   targetPullers = [],
+
   targetAbsenceCurrent,
   targetAbsenceAverage,
   targetAbsenceMax,
   targetAbsenceLabel,
+
   targetPostWhiteLabel,
   targetPostWhiteDetail,
+
   targetAuditResults = [],
   targetSignalHouseResults = [],
   targetSignalActive = false,
+
   targetDecisionEngine,
   targetAdaptiveEngine,
+
   confidence = 0,
   brainScore = 0,
   panelScore = 0,
   confidencePullers = [],
   consensus = [],
+
+  postWhiteCard,
+
   alertBadge = "AGUARDANDO",
   alertTitle = "Sem alerta ativo",
   alertDetail = "O painel está monitorando o mercado.",
@@ -99,7 +119,7 @@ export function CockpitPremium({
         ];
 
   return (
-    <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
       <div className="xl:col-span-6">
         <NextTarget
           targetTime={targetTime}
@@ -128,12 +148,15 @@ export function CockpitPremium({
         />
       </div>
 
-      <div className="xl:col-span-3 grid gap-4">
+      <div className="grid gap-4 xl:col-span-3">
+        {postWhiteCard}
+
         <ConfidenceGauge
           value={confidence}
           label="Confiança"
           pullers={confidencePullers}
         />
+
         <ConfidenceGauge value={brainScore} label="Cérebro" />
       </div>
 
